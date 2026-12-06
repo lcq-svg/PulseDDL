@@ -1,6 +1,6 @@
 {
   "name": "pulseddl",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "PulseDDL — 极简 AI 语音提醒与 DDL 管理桌面端 (macOS Apple Silicon)",
   "main": "main.js",
   "scripts": {
@@ -24,11 +24,15 @@
       "target": [
         {
           "target": "dmg",
-          "arch": ["arm64"]
+          "arch": [
+            "arm64"
+          ]
         },
         {
           "target": "zip",
-          "arch": ["arm64"]
+          "arch": [
+            "arm64"
+          ]
         }
       ],
       "hardenedRuntime": false,
@@ -42,8 +46,16 @@
     "dmg": {
       "title": "PulseDDL",
       "contents": [
-        { "x": 130, "y": 220 },
-        { "x": 410, "y": 220, "type": "link", "path": "/Applications" }
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
       ]
     },
     "publish": [
