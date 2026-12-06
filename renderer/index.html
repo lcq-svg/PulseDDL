@@ -1,0 +1,2057 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseDDL</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-base: #fafafc;
+      --bg-sidebar: rgba(255, 255, 255, 0.72);
+      --bg-surface: rgba(255, 255, 255, 0.84);
+      --bg-surface-solid: #ffffff;
+      --bg-subtle: rgba(15, 23, 42, 0.038);
+      --border-hairline: rgba(15, 23, 42, 0.075);
+      --border-strong: rgba(15, 23, 42, 0.14);
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #94a3b8;
+      --spotlight-color: rgba(20, 86, 240, 0.07);
+      --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.025), 0 6px 20px -8px rgba(15, 23, 42, 0.055);
+      --shadow-float: 0 16px 40px -14px rgba(15, 23, 42, 0.1), 0 0 0 1px rgba(15, 23, 42, 0.05);
+    }
+
+    html.dark {
+      --bg-base: #090b10;
+      --bg-sidebar: rgba(15, 18, 26, 0.76);
+      --bg-surface: rgba(18, 21, 30, 0.8);
+      --bg-surface-solid: #12151e;
+      --bg-subtle: rgba(255, 255, 255, 0.05);
+      --border-hairline: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --spotlight-color: rgba(96, 165, 250, 0.12);
+      --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.2), 0 10px 28px -10px rgba(0, 0, 0, 0.45);
+      --shadow-float: 0 20px 50px -15px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      overflow: hidden;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    .font-display {
+      font-family: 'Outfit', 'Inter', -apple-system, 'PingFang SC', sans-serif;
+    }
+
+    #ambient-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .cursor-aura {
+      position: fixed;
+      width: 480px;
+      height: 480px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 0;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle, rgba(20, 86, 240, 0.08) 0%, rgba(124, 58, 237, 0.045) 36%, rgba(234, 94, 193, 0.02) 62%, transparent 76%);
+      filter: blur(22px);
+      transition: opacity 0.35s ease;
+      will-change: left, top;
+    }
+
+    html.dark .cursor-aura {
+      background: radial-gradient(circle, rgba(59, 130, 246, 0.14) 0%, rgba(139, 92, 246, 0.08) 38%, rgba(234, 94, 193, 0.04) 64%, transparent 78%);
+    }
+
+    .sidebar-shell {
+      background: var(--bg-sidebar);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border-right: 1px solid var(--border-hairline);
+    }
+
+    .glass-card {
+      background: var(--bg-surface);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-hairline);
+      box-shadow: var(--shadow-card);
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, box-shadow 0.25s ease;
+    }
+
+    .glass-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.28s ease;
+      background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), var(--spotlight-color), transparent 65%);
+      z-index: 0;
+    }
+
+    .glass-card:hover::before {
+      opacity: 1;
+    }
+
+    .glass-card > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    .magnetic-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1.5px);
+    }
+
+    .command-shell {
+      background: var(--bg-surface-solid);
+      border: 1px solid var(--border-hairline);
+      box-shadow: var(--shadow-float);
+      transition: box-shadow 0.28s ease, border-color 0.28s ease;
+    }
+
+    .command-shell:focus-within {
+      border-color: rgba(20, 86, 240, 0.38);
+      box-shadow: 0 18px 48px -14px rgba(20, 86, 240, 0.16), 0 0 0 3px rgba(20, 86, 240, 0.07);
+    }
+
+    .pill-btn {
+      border-radius: 9999px;
+      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .pill-btn:active {
+      transform: scale(0.96);
+    }
+
+    .mic-pulse {
+      animation: micPulse 1.5s infinite cubic-bezier(0.4, 0, 0.6, 1);
+    }
+
+    @keyframes micPulse {
+      0% { box-shadow: 0 0 0 0 rgba(234, 94, 193, 0.45); }
+      70% { box-shadow: 0 0 0 12px rgba(234, 94, 193, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(234, 94, 193, 0); }
+    }
+
+    .wave-bar {
+      width: 3px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #1456f0, #ea5ec1);
+      animation: waveBounce 0.85s ease-in-out infinite;
+    }
+
+    @keyframes waveBounce {
+      0%, 100% { height: 5px; opacity: 0.55; }
+      50% { height: 18px; opacity: 1; }
+    }
+
+    .fade-up {
+      animation: fadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.48); }
+
+    .surface-subtle { background: var(--bg-subtle); }
+    .text-main { color: var(--text-primary); }
+    .text-sub { color: var(--text-secondary); }
+    .text-dim { color: var(--text-muted); }
+    .border-hair { border-color: var(--border-hairline); }
+    .mac-drag { -webkit-app-region: drag; }
+    .mac-no-drag { -webkit-app-region: no-drag; }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden selection:bg-blue-500/20">
+  <!-- Mouse-reactive background canvas + soft aurora spotlight -->
+  <canvas id="ambient-canvas"></canvas>
+  <div id="cursor-aura" class="cursor-aura"></div>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebar-backdrop" class="hidden fixed inset-0 z-30 bg-slate-950/35 backdrop-blur-xs md:hidden"></div>
+
+  <!-- App Shell: Fixed Left Sidebar + Independently Scrollable Right Pane -->
+  <div class="relative z-10 h-full w-full flex overflow-hidden">
+    <!-- FIXED LEFT SIDEBAR -->
+    <aside id="left-sidebar" class="sidebar-shell fixed md:static inset-y-0 left-0 z-40 w-60 lg:w-64 shrink-0 h-full flex flex-col -translate-x-full md:translate-x-0 transition-transform duration-250 ease-out">
+      <!-- Brand -->
+      <div class="h-16 px-5 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 shadow-xs" style="background: linear-gradient(135deg, #1456f0 0%, #7c3aed 58%, #ea5ec1 100%);">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-white"></i>
+          </div>
+          <span class="font-display font-semibold text-[15px] tracking-tight text-main">PulseDDL</span>
+        </div>
+        <button id="btn-open-cat-modal" type="button" title="新建类别" class="pill-btn w-7 h-7 surface-subtle hover:bg-blue-500/10 text-sub hover:text-blue-600 flex items-center justify-center">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <!-- Fixed Category Navigation (only scrolls internally if many categories) -->
+      <nav class="flex-1 overflow-y-auto px-3 pb-4 space-y-4">
+        <button id="filter-all" type="button" class="w-full px-3 py-2 rounded-xl text-left text-[13px] font-medium flex items-center justify-between transition-colors">
+          <span class="flex items-center gap-2.5">
+            <i data-lucide="layers" class="w-4 h-4"></i>
+            <span>全部</span>
+          </span>
+          <span id="count-all" class="text-[11px] px-2 py-0.5 rounded-full surface-subtle text-sub">0</span>
+        </button>
+
+        <div id="sidebar-sections" class="space-y-4"></div>
+      </nav>
+
+      <!-- Bottom Single Settings Entry -->
+      <div class="p-3 border-t border-hair shrink-0">
+        <button id="btn-open-settings" type="button" class="w-full px-3 py-2 rounded-xl text-[13px] font-medium text-sub hover:text-main hover:bg-slate-500/5 flex items-center justify-between transition-colors">
+          <span class="flex items-center gap-2.5">
+            <i data-lucide="settings" class="w-4 h-4"></i>
+            <span>设置</span>
+          </span>
+          <span id="api-status-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- RIGHT WORKSPACE (Fixed Top Bar + Voice Bar, Scrollable Content Below) -->
+    <div class="flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+      <!-- Minimal Top Bar -->
+      <header class="h-16 px-4 sm:px-8 shrink-0 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button id="btn-mobile-menu" type="button" class="md:hidden pill-btn w-9 h-9 surface-subtle border border-hair flex items-center justify-center text-main">
+            <i data-lucide="panel-left" class="w-4 h-4"></i>
+          </button>
+          <h1 id="current-filter-title" class="font-display font-semibold text-lg sm:text-xl text-main truncate">全部</h1>
+          <span id="current-filter-badge" class="hidden text-[11px] font-medium px-2 py-0.5 rounded-full border"></span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <!-- View Switcher -->
+          <div class="flex items-center p-1 rounded-full surface-subtle border border-hair">
+            <button id="btn-view-list" type="button" class="pill-btn px-3 py-1 text-xs font-medium flex items-center gap-1.5">
+              <i data-lucide="list" class="w-3.5 h-3.5"></i>
+              <span>列表</span>
+            </button>
+            <button id="btn-view-calendar" type="button" class="pill-btn px-3 py-1 text-xs font-medium flex items-center gap-1.5">
+              <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
+              <span>日历</span>
+            </button>
+            <button id="btn-view-timeline" type="button" class="hidden pill-btn px-3 py-1 text-xs font-medium flex items-center gap-1.5">
+              <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+              <span>时刻</span>
+            </button>
+          </div>
+
+          <!-- Compact Search -->
+          <div class="relative hidden sm:block">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-dim absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="search-input" type="text" placeholder="搜索" class="pl-8 pr-3 py-1.5 text-xs rounded-full surface-subtle border border-hair outline-none focus:border-blue-500/40 text-main w-32 focus:w-44 transition-all" />
+          </div>
+
+          <!-- Manual Add Button -->
+          <button id="btn-open-task-modal" type="button" title="手动添加" class="pill-btn w-8 h-8 sm:w-9 sm:h-9 text-white flex items-center justify-center shadow-xs shrink-0" style="background: linear-gradient(135deg, #1456f0, #7c3aed);">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Compact Voice / AI Command Pill -->
+      <div class="px-4 sm:px-8 pb-4 shrink-0">
+        <div class="max-w-3xl mx-auto">
+          <div id="command-shell" class="command-shell rounded-full p-1.5 flex items-center gap-2">
+            <button id="btn-mic" type="button" title="语音输入" class="pill-btn w-9 h-9 shrink-0 flex items-center justify-center text-white cursor-pointer" style="background: linear-gradient(135deg, #1456f0 0%, #7c3aed 60%, #ea5ec1 100%);">
+              <i id="mic-icon" data-lucide="mic" class="w-4 h-4"></i>
+            </button>
+
+            <div class="flex-1 min-w-0 flex items-center gap-2">
+              <input id="ai-input" type="text" autocomplete="off" placeholder="说或输入事项、时间、新建类别..." class="w-full bg-transparent border-0 outline-none text-sm text-main placeholder:text-slate-400 px-1 py-1.5" />
+              <div id="listening-bar" class="hidden items-center gap-1 pr-2 shrink-0">
+                <span class="wave-bar" style="animation-delay: 0s;"></span>
+                <span class="wave-bar" style="animation-delay: 0.15s;"></span>
+                <span class="wave-bar" style="animation-delay: 0.3s;"></span>
+                <span class="wave-bar" style="animation-delay: 0.45s;"></span>
+              </div>
+            </div>
+
+            <button id="btn-ai-submit" type="button" title="提交" class="pill-btn w-9 h-9 shrink-0 bg-slate-900 text-white dark:bg-white dark:text-slate-900 hover:opacity-90 flex items-center justify-center">
+              <i data-lucide="arrow-up" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <!-- Minimal Inline AI Feedback -->
+          <div id="ai-feedback" class="hidden mt-2.5 glass-card rounded-2xl px-3.5 py-2 flex items-center justify-between gap-2 fade-up">
+            <div id="ai-feedback-text" class="text-xs text-main truncate"></div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btn-ai-undo" type="button" class="pill-btn px-2.5 py-0.5 text-[11px] font-medium surface-subtle hover:text-rose-500 text-sub">撤销</button>
+              <button id="btn-ai-dismiss" type="button" class="p-1 text-dim hover:text-main">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCROLLABLE MAIN CONTENT AREA -->
+      <main class="flex-1 overflow-y-auto px-4 sm:px-8 pb-10">
+        <div class="max-w-3xl mx-auto">
+          <!-- VIEW 1: LIST VIEW -->
+          <div id="view-list" class="space-y-2.5"></div>
+
+          <!-- VIEW 2: CALENDAR VIEW -->
+          <div id="view-calendar" class="hidden space-y-4">
+            <div class="glass-card rounded-[22px] p-4 sm:p-5">
+              <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                  <h3 id="cal-month-label" class="font-display text-base sm:text-lg font-semibold text-main">2026年 12月</h3>
+                  <button id="btn-cal-today" type="button" class="pill-btn px-2.5 py-0.5 text-[11px] font-medium surface-subtle border border-hair text-sub hover:text-main">今天</button>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button id="btn-cal-prev" type="button" class="pill-btn w-7 h-7 surface-subtle border border-hair flex items-center justify-center text-sub hover:text-main">
+                    <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                  </button>
+                  <button id="btn-cal-next" type="button" class="pill-btn w-7 h-7 surface-subtle border border-hair flex items-center justify-center text-sub hover:text-main">
+                    <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-dim mb-1.5">
+                <div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div>
+              </div>
+              <div id="cal-grid" class="grid grid-cols-7 gap-1.5"></div>
+            </div>
+
+            <div class="glass-card rounded-[20px] p-4">
+              <div class="flex items-center justify-between mb-3">
+                <h4 id="cal-selected-title" class="font-display font-medium text-sm text-main">2026-12-06</h4>
+                <button id="btn-cal-add-day" type="button" class="pill-btn px-2.5 py-1 text-[11px] font-medium surface-subtle hover:bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center gap-1">
+                  <i data-lucide="plus" class="w-3 h-3"></i>
+                  <span>添加</span>
+                </button>
+              </div>
+              <div id="cal-day-tasks" class="space-y-2"></div>
+            </div>
+          </div>
+
+          <!-- VIEW 3: OPTIONAL TIMELINE VIEW -->
+          <div id="view-timeline" class="hidden glass-card rounded-[22px] p-5">
+            <div id="timeline-content" class="space-y-2.5"></div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL: Manual Add / Edit Task -->
+  <div id="modal-task" class="hidden fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="glass-card rounded-[22px] w-full max-w-md p-5 shadow-2xl fade-up" style="background: var(--bg-surface-solid);">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="modal-task-title" class="font-display text-base font-semibold text-main">新建事项</h3>
+        <button id="btn-close-task-modal" type="button" class="p-1.5 rounded-full surface-subtle text-sub hover:text-main">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="form-task" class="space-y-3.5">
+        <input id="task-edit-id" type="hidden" />
+        <div>
+          <input id="task-title-input" type="text" required placeholder="事项内容" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle border border-hair text-sm text-main outline-none focus:border-blue-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] text-dim mb-1">板块</label>
+            <select id="task-section-select" class="w-full px-3 py-2 rounded-xl surface-subtle border border-hair text-xs text-main outline-none">
+              <option value="academic">课内</option>
+              <option value="extracurricular">课外</option>
+              <option value="other">其他</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] text-dim mb-1">类别</label>
+            <select id="task-category-select" class="w-full px-3 py-2 rounded-xl surface-subtle border border-hair text-xs text-main outline-none"></select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] text-dim mb-1">截止日期</label>
+            <input id="task-date-input" type="date" required class="w-full px-3 py-2 rounded-xl surface-subtle border border-hair text-xs text-main outline-none" />
+          </div>
+          <div id="task-time-wrap" class="hidden">
+            <label class="block text-[11px] text-dim mb-1">时刻</label>
+            <input id="task-time-input" type="time" class="w-full px-3 py-2 rounded-xl surface-subtle border border-hair text-xs text-main outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-dim mb-1">优先级</label>
+            <select id="task-priority-select" class="w-full px-3 py-2 rounded-xl surface-subtle border border-hair text-xs text-main outline-none">
+              <option value="high">高</option>
+              <option value="medium" selected>普通</option>
+              <option value="low">低</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] text-dim mb-1">提前提醒</label>
+            <select id="task-lead-select" class="w-full px-3 py-2 rounded-xl surface-subtle border border-hair text-xs text-main outline-none">
+              <option value="1">提前 1 小时</option>
+              <option value="6">提前 6 小时</option>
+              <option value="12">提前 12 小时</option>
+              <option value="24" selected>提前 1 天</option>
+              <option value="48">提前 2 天</option>
+              <option value="72">提前 3 天</option>
+              <option value="168">提前 7 天</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] text-dim mb-1">重复间隔</label>
+            <select id="task-interval-select" class="w-full px-3 py-2 rounded-xl surface-subtle border border-hair text-xs text-main outline-none">
+              <option value="0">仅一次</option>
+              <option value="2">每 2 小时</option>
+              <option value="4" selected>每 4 小时</option>
+              <option value="12">每 12 小时</option>
+              <option value="24">每天一次</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <textarea id="task-notes-input" rows="2" placeholder="备注" class="w-full px-3.5 py-2 rounded-xl surface-subtle border border-hair text-xs text-main outline-none resize-none"></textarea>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button id="btn-cancel-task" type="button" class="pill-btn px-4 py-1.5 text-xs surface-subtle text-sub border border-hair">取消</button>
+          <button type="submit" class="pill-btn px-5 py-1.5 text-xs font-medium text-white" style="background: linear-gradient(135deg, #1456f0, #7c3aed);">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Create Category -->
+  <div id="modal-category" class="hidden fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="glass-card rounded-[22px] w-full max-w-sm p-5 shadow-2xl fade-up" style="background: var(--bg-surface-solid);">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-display text-base font-semibold text-main">新建类别</h3>
+        <button id="btn-close-cat-modal" type="button" class="p-1.5 rounded-full surface-subtle text-sub hover:text-main">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="form-category" class="space-y-3.5">
+        <input id="cat-name-input" type="text" required placeholder="类别名称（如：人工智能）" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle border border-hair text-sm text-main outline-none focus:border-blue-500" />
+        <div>
+          <label class="block text-[11px] text-dim mb-1">归属板块</label>
+          <select id="cat-section-select" class="w-full px-3 py-2 rounded-xl surface-subtle border border-hair text-xs text-main outline-none">
+            <option value="academic">课内</option>
+            <option value="extracurricular">课外</option>
+            <option value="other">其他</option>
+          </select>
+        </div>
+        <div id="cat-color-picker" class="flex items-center gap-2.5 pt-1">
+          <button type="button" class="cat-color-opt w-6 h-6 rounded-full ring-2 ring-offset-2 ring-blue-500" data-color="#1456f0" style="background:#1456f0;"></button>
+          <button type="button" class="cat-color-opt w-6 h-6 rounded-full" data-color="#7c3aed" style="background:#7c3aed;"></button>
+          <button type="button" class="cat-color-opt w-6 h-6 rounded-full" data-color="#ea5ec1" style="background:#ea5ec1;"></button>
+          <button type="button" class="cat-color-opt w-6 h-6 rounded-full" data-color="#0ea5e9" style="background:#0ea5e9;"></button>
+          <button type="button" class="cat-color-opt w-6 h-6 rounded-full" data-color="#10b981" style="background:#10b981;"></button>
+          <button type="button" class="cat-color-opt w-6 h-6 rounded-full" data-color="#f59e0b" style="background:#f59e0b;"></button>
+          <button type="button" class="cat-color-opt w-6 h-6 rounded-full" data-color="#64748b" style="background:#64748b;"></button>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button id="btn-cancel-cat" type="button" class="pill-btn px-4 py-1.5 text-xs surface-subtle text-sub border border-hair">取消</button>
+          <button type="submit" class="pill-btn px-5 py-1.5 text-xs font-medium text-white" style="background: linear-gradient(135deg, #1456f0, #7c3aed);">创建</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Unified Settings (DeepSeek, Reminders, Schedule Toggle, Theme, Motion, Completed, Backup) -->
+  <div id="modal-settings" class="hidden fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="glass-card rounded-[24px] w-full max-w-lg p-6 shadow-2xl max-h-[88vh] overflow-y-auto fade-up" style="background: var(--bg-surface-solid);">
+      <div class="flex items-center justify-between mb-5">
+        <h3 class="font-display text-base font-semibold text-main">设置</h3>
+        <button id="btn-close-settings" type="button" class="p-1.5 rounded-full surface-subtle text-sub hover:text-main">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-4">
+        <!-- AI Model Provider API -->
+        <div class="p-4 rounded-2xl surface-subtle border border-hair space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-main">AI 模型 API</span>
+            <select id="setting-provider" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-hair text-xs font-medium text-main outline-none focus:border-blue-500">
+              <option value="deepseek">DeepSeek</option>
+              <option value="minimax">MiniMax</option>
+              <option value="kimi">Kimi (Moonshot)</option>
+              <option value="glm">GLM (智谱)</option>
+              <option value="openai">ChatGPT (OpenAI)</option>
+              <option value="claude">Claude (Anthropic)</option>
+            </select>
+          </div>
+          <input id="setting-api-key" type="password" placeholder="API Key" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-hair text-xs text-main outline-none focus:border-blue-500" />
+          <div class="grid grid-cols-2 gap-2.5">
+            <select id="setting-model" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-hair text-xs text-main outline-none"></select>
+            <input id="setting-endpoint" type="text" placeholder="Endpoint URL" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-hair text-xs text-main outline-none" />
+          </div>
+        </div>
+
+        <!-- Reminders -->
+        <div class="p-4 rounded-2xl surface-subtle border border-hair space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-main">提醒</span>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-test-reminder" type="button" class="pill-btn px-2.5 py-1 text-[11px] font-medium bg-blue-500/10 text-blue-600 dark:text-blue-400">测试提醒</button>
+              <button id="btn-request-notif" type="button" class="pill-btn px-2.5 py-1 text-[11px] font-medium surface-subtle border border-hair text-sub hover:text-main">系统通知权限</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] text-dim mb-1">默认提前</label>
+              <select id="setting-lead" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-hair text-xs text-main outline-none">
+                <option value="1">1 小时</option>
+                <option value="6">6 小时</option>
+                <option value="12">12 小时</option>
+                <option value="24">1 天</option>
+                <option value="48">2 天</option>
+                <option value="72">3 天</option>
+                <option value="168">7 天</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-dim mb-1">重复频率</label>
+              <select id="setting-interval" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-hair text-xs text-main outline-none">
+                <option value="0">仅一次</option>
+                <option value="2">每 2 小时</option>
+                <option value="4">每 4 小时</option>
+                <option value="12">每 12 小时</option>
+                <option value="24">每天一次</option>
+              </select>
+            </div>
+          </div>
+          <label class="flex items-center justify-between text-xs text-sub cursor-pointer pt-1">
+            <span>提示音</span>
+            <input id="setting-sound" type="checkbox" class="accent-blue-600" />
+          </label>
+        </div>
+
+        <!-- macOS System Integration (Calendar Sync & Auto-Update) -->
+        <div class="p-4 rounded-2xl surface-subtle border border-hair space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-main">macOS 联动与更新</span>
+            <span id="mac-update-status" class="text-[11px] text-dim"></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-sync-mac-cal" type="button" class="pill-btn px-3 py-1.5 text-[11px] font-medium bg-blue-500/10 text-blue-600 dark:text-blue-400">同步到 Apple 日历</button>
+            <button id="btn-check-update" type="button" class="pill-btn px-3 py-1.5 text-[11px] font-medium surface-subtle border border-hair text-sub hover:text-main">检查更新</button>
+            <button id="btn-install-update" type="button" class="hidden pill-btn px-3 py-1.5 text-[11px] font-medium bg-emerald-500 text-white">立即重启更新</button>
+          </div>
+        </div>
+
+        <!-- View & Appearance -->
+        <div class="p-4 rounded-2xl surface-subtle border border-hair space-y-2.5">
+          <div class="text-xs font-semibold text-main mb-1">视图与外观</div>
+          <label class="flex items-center justify-between text-xs text-sub cursor-pointer">
+            <span>精确时刻表（可选）</span>
+            <input id="setting-enable-schedule" type="checkbox" class="accent-blue-600" />
+          </label>
+          <label class="flex items-center justify-between text-xs text-sub cursor-pointer">
+            <span>显示已完成事项</span>
+            <input id="setting-show-completed" type="checkbox" class="accent-blue-600" />
+          </label>
+          <label class="flex items-center justify-between text-xs text-sub cursor-pointer">
+            <span>深色模式</span>
+            <input id="setting-dark-mode" type="checkbox" class="accent-blue-600" />
+          </label>
+          <label class="flex items-center justify-between text-xs text-sub cursor-pointer">
+            <span>鼠标联动动效</span>
+            <input id="setting-motion" type="checkbox" class="accent-blue-600" />
+          </label>
+        </div>
+
+        <!-- Footer Actions -->
+        <div class="flex items-center justify-between pt-1">
+          <div class="flex items-center gap-2">
+            <button id="btn-export-json" type="button" class="pill-btn px-3 py-1.5 text-xs surface-subtle border border-hair text-sub hover:text-main">导出备份</button>
+            <button id="btn-reset-demo" type="button" class="pill-btn px-3 py-1.5 text-xs surface-subtle border border-hair text-rose-500">重置</button>
+          </div>
+          <button id="btn-save-settings" type="button" class="pill-btn px-5 py-1.5 text-xs font-medium text-white" style="background: linear-gradient(135deg, #1456f0, #7c3aed);">保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-xs w-[calc(100vw-2.5rem)] pointer-events-none"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const TODAY_STR = '2026-12-06';
+      const STORAGE_KEY = 'pulseddl_state_v1';
+
+      const SECTION_META = {
+        academic: { label: '课内', icon: 'book-open', accent: '#1456f0', softBg: 'rgba(20, 86, 240, 0.1)' },
+        extracurricular: { label: '课外', icon: 'compass', accent: '#ea5ec1', softBg: 'rgba(234, 94, 193, 0.1)' },
+        other: { label: '其他', icon: 'sparkles', accent: '#64748b', softBg: 'rgba(100, 116, 139, 0.12)' }
+      };
+
+      const AI_PROVIDERS = {
+        deepseek: {
+          label: 'DeepSeek',
+          endpoint: 'https://api.deepseek.com/chat/completions',
+          models: ['deepseek-chat', 'deepseek-reasoner'],
+          format: 'openai'
+        },
+        minimax: {
+          label: 'MiniMax',
+          endpoint: 'https://api.minimaxi.com/v1/chat/completions',
+          models: ['MiniMax-M2.5', 'MiniMax-M2.1', 'MiniMax-Text-01'],
+          format: 'openai'
+        },
+        kimi: {
+          label: 'Kimi',
+          endpoint: 'https://api.moonshot.cn/v1/chat/completions',
+          models: ['kimi-k2-0711-preview', 'moonshot-v1-8k', 'moonshot-v1-32k'],
+          format: 'openai'
+        },
+        glm: {
+          label: 'GLM',
+          endpoint: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+          models: ['glm-4-plus', 'glm-4-flash', 'glm-4-air'],
+          format: 'openai'
+        },
+        openai: {
+          label: 'ChatGPT',
+          endpoint: 'https://api.openai.com/v1/chat/completions',
+          models: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini'],
+          format: 'openai'
+        },
+        claude: {
+          label: 'Claude',
+          endpoint: 'https://api.anthropic.com/v1/messages',
+          models: ['claude-3-5-haiku-latest', 'claude-3-5-sonnet-latest', 'claude-sonnet-4-20250514'],
+          format: 'anthropic'
+        }
+      };
+
+      function getDefaultState() {
+        return {
+          activeView: 'list',
+          activeSection: 'all',
+          activeCategoryId: null,
+          searchQuery: '',
+          showCompleted: false,
+          calendarYear: 2026,
+          calendarMonth: 11,
+          selectedCalendarDate: TODAY_STR,
+          settings: {
+            aiProvider: 'deepseek',
+            apiKeys: {},
+            aiModels: {},
+            aiEndpoints: {},
+            deepseekApiKey: '',
+            enableTimeSchedule: false,
+            defaultLeadHours: 24,
+            defaultIntervalHours: 4,
+            soundEnabled: true,
+            darkMode: false,
+            motionEnabled: true
+          },
+          categories: [
+            { id: 'cat-ai', name: '人工智能', section: 'academic', color: '#1456f0' },
+            { id: 'cat-os', name: '操作系统', section: 'academic', color: '#7c3aed' },
+            { id: 'cat-stat', name: '概率与数理统计', section: 'academic', color: '#0ea5e9' },
+            { id: 'cat-research', name: '大创科研', section: 'extracurricular', color: '#ea5ec1' },
+            { id: 'cat-intern', name: '实习准备', section: 'extracurricular', color: '#f59e0b' },
+            { id: 'cat-club', name: '社团活动', section: 'extracurricular', color: '#10b981' },
+            { id: 'cat-life', name: '生活琐事', section: 'other', color: '#64748b' }
+          ],
+          tasks: [
+            {
+              id: 't-1',
+              title: '提交人工智能 Lab 3：Transformer 注意力机制实验报告',
+              section: 'academic',
+              categoryId: 'cat-ai',
+              dueDate: '2026-12-08',
+              dueTime: '23:59',
+              notes: '附实验代码与 Loss 曲线对比图',
+              completed: false,
+              priority: 'high',
+              reminderLeadHours: 48,
+              reminderIntervalHours: 4,
+              createdAt: '2026-12-05T10:00:00'
+            },
+            {
+              id: 't-2',
+              title: '大创项目中期检查 PPT 初稿定稿',
+              section: 'extracurricular',
+              categoryId: 'cat-research',
+              dueDate: '2026-12-09',
+              dueTime: '18:00',
+              notes: '对齐实验数据图表',
+              completed: false,
+              priority: 'high',
+              reminderLeadHours: 24,
+              reminderIntervalHours: 4,
+              createdAt: '2026-12-05T14:20:00'
+            },
+            {
+              id: 't-3',
+              title: '预约校园体检并打印四六级准考证',
+              section: 'other',
+              categoryId: 'cat-life',
+              dueDate: '2026-12-07',
+              dueTime: '',
+              notes: '',
+              completed: false,
+              priority: 'medium',
+              reminderLeadHours: 12,
+              reminderIntervalHours: 4,
+              createdAt: '2026-12-06T09:00:00'
+            },
+            {
+              id: 't-4',
+              title: '操作系统大作业：虚拟内存页表置换模拟',
+              section: 'academic',
+              categoryId: 'cat-os',
+              dueDate: '2026-12-12',
+              dueTime: '23:59',
+              notes: '对比 LRU 与 Clock 算法缺页率',
+              completed: false,
+              priority: 'medium',
+              reminderLeadHours: 48,
+              reminderIntervalHours: 12,
+              createdAt: '2026-12-04T19:30:00'
+            },
+            {
+              id: 't-5',
+              title: '更新 2027 暑期实习简历并投递首批岗位',
+              section: 'extracurricular',
+              categoryId: 'cat-intern',
+              dueDate: '2026-12-15',
+              dueTime: '',
+              notes: '',
+              completed: false,
+              priority: 'medium',
+              reminderLeadHours: 72,
+              reminderIntervalHours: 24,
+              createdAt: '2026-12-03T16:00:00'
+            },
+            {
+              id: 't-6',
+              title: '概率论第七章参数估计习题整理',
+              section: 'academic',
+              categoryId: 'cat-stat',
+              dueDate: '2026-12-10',
+              dueTime: '',
+              notes: '',
+              completed: true,
+              priority: 'low',
+              reminderLeadHours: 24,
+              reminderIntervalHours: 0,
+              createdAt: '2026-12-02T11:00:00'
+            }
+          ]
+        };
+      }
+
+      let state = loadState();
+      let lastUndoAction = null;
+      let selectedCatColor = '#1456f0';
+      let recognition = null;
+      let manualListening = false;
+      let voiceBaseText = '';
+      let voiceFinalBuffer = '';
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            const def = getDefaultState();
+            const mergedSettings = {
+              ...def.settings,
+              ...(parsed.settings || {}),
+              apiKeys: { ...(parsed.settings?.apiKeys || {}) },
+              aiModels: { ...(parsed.settings?.aiModels || {}) },
+              aiEndpoints: { ...(parsed.settings?.aiEndpoints || {}) }
+            };
+            if (mergedSettings.deepseekApiKey && !mergedSettings.apiKeys.deepseek) {
+              mergedSettings.apiKeys.deepseek = mergedSettings.deepseekApiKey;
+            }
+            return { ...def, ...parsed, settings: mergedSettings };
+          }
+        } catch (e) {}
+        return getDefaultState();
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+        if (window.macBridge && window.macBridge.updateScheduledTasks) {
+          window.macBridge.updateScheduledTasks(state.tasks);
+        }
+      }
+
+      function parseDate(str) {
+        const [y, m, d] = str.split('-').map(Number);
+        return new Date(y, m - 1, d);
+      }
+
+      function formatDateStr(d) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      function addDays(baseStr, days) {
+        const d = parseDate(baseStr);
+        d.setDate(d.getDate() + days);
+        return formatDateStr(d);
+      }
+
+      function diffDaysFromToday(dateStr) {
+        const today = parseDate(TODAY_STR);
+        const target = parseDate(dateStr);
+        return Math.round((target - today) / 86400000);
+      }
+
+      function formatFriendlyDue(dateStr, dueTime) {
+        const diff = diffDaysFromToday(dateStr);
+        const [, m, d] = dateStr.split('-').map(Number);
+        const timePart = state.settings.enableTimeSchedule && dueTime ? ` ${dueTime}` : '';
+        if (diff < 0) return { label: `逾期 ${Math.abs(diff)} 天`, sub: `${m}/${d}${timePart}`, tone: 'overdue' };
+        if (diff === 0) return { label: '今天', sub: `${m}/${d}${timePart}`, tone: 'today' };
+        if (diff === 1) return { label: '明天', sub: `${m}/${d}${timePart}`, tone: 'soon' };
+        if (diff <= 3) return { label: `剩 ${diff} 天`, sub: `${m}/${d}${timePart}`, tone: 'soon' };
+        return { label: `${m}月${d}日`, sub: `剩 ${diff} 天${timePart}`, tone: 'normal' };
+      }
+
+      function formatLeadLabel(hours) {
+        if (hours >= 24 && hours % 24 === 0) return `提前${hours / 24}天`;
+        return `提前${hours}h`;
+      }
+
+      function formatIntervalLabel(hours) {
+        if (!hours || hours === 0) return '单次';
+        if (hours === 24) return '每天';
+        return `每${hours}h`;
+      }
+
+      function playChime() {
+        if (!state.settings.soundEnabled) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const now = ctx.currentTime;
+          [523.25, 659.25, 783.99].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+            gain.gain.setValueAtTime(0.001, now + idx * 0.08);
+            gain.gain.exponentialRampToValueAtTime(0.07, now + idx * 0.08 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.08 + 0.32);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + idx * 0.08);
+            osc.stop(now + idx * 0.08 + 0.35);
+          });
+        } catch (e) {}
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function showToast(title, body, accentColor = '#1456f0') {
+        const container = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        el.className = 'pointer-events-auto glass-card rounded-2xl p-3.5 shadow-xl fade-up flex items-start gap-2.5';
+        el.style.background = 'var(--bg-surface-solid)';
+        el.innerHTML = `
+          <div class="w-7 h-7 rounded-full shrink-0 flex items-center justify-center text-white" style="background:${accentColor};">
+            <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-semibold text-main truncate">${escapeHtml(title)}</div>
+            ${body ? `<div class="text-[11px] text-sub mt-0.5 leading-snug">${escapeHtml(body)}</div>` : ''}
+          </div>
+          <button type="button" class="toast-close text-dim hover:text-main p-0.5">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        `;
+        container.appendChild(el);
+        lucide.createIcons({ nodes: [el] });
+        el.querySelector('.toast-close').addEventListener('click', () => el.remove());
+        setTimeout(() => { if (el.parentNode) el.remove(); }, 4500);
+      }
+
+      // ==================== AI PARSER (DeepSeek API + Local Fallback) ====================
+      function localParseInput(rawText) {
+        const text = rawText.trim();
+        const isCatIntent = /(?:创建|新建|新增|加一个).*(?:类别|分类|大类|课程)|(?:课内|课外|其他).*(?:新建|创建|添加).*(?:类别|分类|课)/.test(text) && !/(?:作业|报告|提交|完成|考试|复习|PPT|投递|买|取|交)/.test(text);
+
+        if (isCatIntent) {
+          let section = 'academic';
+          if (/课外|社团|竞赛|实习|科研/.test(text)) section = 'extracurricular';
+          else if (/其他|生活|个人/.test(text)) section = 'other';
+
+          let name = '';
+          const quoted = text.match(/[「“"']([^「」“”"']{1,14})[」”"']/);
+          if (quoted) {
+            name = quoted[1];
+          } else {
+            const cleaned = text
+              .replace(/帮我|请|在|课内|课外|其他|板块|下面|里|中|创建|新建|添加|加一个|建立|新增|一个|新的|类别|分类|大类|课程|吧|的/g, ' ')
+              .trim()
+              .split(/\s+/)
+              .filter(Boolean);
+            name = cleaned[0] || '新类别';
+          }
+          return { action: 'create_category', name: name.slice(0, 14), section };
+        }
+
+        let dueDate = addDays(TODAY_STR, 2);
+        let dueTime = '';
+
+        const mdMatch = text.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]?/);
+        if (mdMatch) {
+          const m = Number(mdMatch[1]);
+          const d = Number(mdMatch[2]);
+          const y = m < 12 ? 2027 : 2026;
+          dueDate = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        } else if (/今天|今晚|今日/.test(text)) {
+          dueDate = TODAY_STR;
+        } else if (/明天|明晚/.test(text)) {
+          dueDate = addDays(TODAY_STR, 1);
+        } else if (/后天/.test(text)) {
+          dueDate = addDays(TODAY_STR, 2);
+        } else if (/大后天/.test(text)) {
+          dueDate = addDays(TODAY_STR, 3);
+        } else {
+          const daysAfter = text.match(/(\d+)\s*天后/);
+          if (daysAfter) {
+            dueDate = addDays(TODAY_STR, Number(daysAfter[1]));
+          } else {
+            const wkMatch = text.match(/(这周|本周|下周|周|星期)([一二三四五六日天])/);
+            if (wkMatch) {
+              const map = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '日': 7, '天': 7 };
+              let offset = map[wkMatch[2]];
+              if (wkMatch[1] === '下周') offset += 7;
+              dueDate = addDays(TODAY_STR, offset);
+            }
+          }
+        }
+
+        const timeMatch = text.match(/(\d{1,2}):(\d{2})/);
+        if (timeMatch) {
+          dueTime = `${String(Number(timeMatch[1])).padStart(2, '0')}:${timeMatch[2]}`;
+        } else {
+          const cnTime = text.match(/(上午|早上|下午|晚上)?\s*(\d{1,2})\s*点(半)?/);
+          if (cnTime) {
+            let h = Number(cnTime[2]);
+            if ((cnTime[1] === '下午' || cnTime[1] === '晚上') && h < 12) h += 12;
+            dueTime = `${String(h).padStart(2, '0')}:${cnTime[3] ? '30' : '00'}`;
+          }
+        }
+
+        let leadHours = state.settings.defaultLeadHours;
+        const leadDayMatch = text.match(/提前\s*(\d+|[一二两三四五六七])\s*天/);
+        const leadHrMatch = text.match(/提前\s*(\d+|[一二两三四五六七])\s*小时/);
+        const cnNum = { '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7 };
+        if (leadDayMatch) leadHours = (cnNum[leadDayMatch[1]] || Number(leadDayMatch[1]) || 1) * 24;
+        else if (leadHrMatch) leadHours = cnNum[leadHrMatch[1]] || Number(leadHrMatch[1]) || 6;
+
+        let matchedCat = null;
+        for (const cat of state.categories) {
+          if (text.includes(cat.name)) { matchedCat = cat; break; }
+        }
+        if (!matchedCat) {
+          if (/实习|简历|面试|投递|大厂/.test(text)) {
+            matchedCat = state.categories.find(c => c.name.includes('实习')) || state.categories.find(c => c.section === 'extracurricular');
+          } else if (/大创|科研|论文|答辩|竞赛|比赛/.test(text)) {
+            matchedCat = state.categories.find(c => c.name.includes('科研') || c.name.includes('大创')) || state.categories.find(c => c.section === 'extracurricular');
+          } else if (/社团|活动|部会/.test(text)) {
+            matchedCat = state.categories.find(c => c.name.includes('社团')) || state.categories.find(c => c.section === 'extracurricular');
+          } else if (/人工智能|神经网络|机器学习|深度学习|AI|ai/.test(text)) {
+            matchedCat = state.categories.find(c => c.name.includes('人工智能')) || state.categories.find(c => c.section === 'academic');
+          } else if (/操作系统|OS|页表|线程/.test(text)) {
+            matchedCat = state.categories.find(c => c.name.includes('操作系统')) || state.categories.find(c => c.section === 'academic');
+          } else if (/概率|数学|习题|作业|实验|考试|复习|课/.test(text)) {
+            matchedCat = state.categories.find(c => c.section === 'academic');
+          } else {
+            matchedCat = state.categories.find(c => c.section === 'other') || state.categories[0];
+          }
+        }
+
+        const section = matchedCat ? matchedCat.section : 'other';
+        const diff = diffDaysFromToday(dueDate);
+        const priority = diff <= 2 ? 'high' : diff <= 5 ? 'medium' : 'low';
+
+        let title = text
+          .replace(/[，,]?\s*提前\s*(\d+|[一二两三四五六七])\s*(天|小时)(开始)?提醒(我)?/g, '')
+          .replace(/^(我要在|提醒我在|提醒我|帮我记一下|记得|我要)/, '')
+          .replace(/^(这周|本周|下周|周|星期)[一二三四五六日天](之前|前)?(要)?/, '')
+          .replace(/^(\d{1,2}\s*月\s*\d{1,2}\s*[日号]?)(之前|前)?(要)?/, '')
+          .replace(/^(今天|明天|后天|大后天)(之前|前)?(要)?/, '')
+          .trim();
+        if (!title) title = text;
+
+        return {
+          action: 'create_task',
+          title,
+          section,
+          categoryId: matchedCat ? matchedCat.id : '',
+          dueDate,
+          dueTime,
+          priority,
+          reminderLeadHours: leadHours
+        };
+      }
+
+      async function processWithAI(rawText) {
+        const text = rawText.trim();
+        if (!text) return;
+
+        const submitBtn = document.getElementById('btn-ai-submit');
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>`;
+        lucide.createIcons({ nodes: [submitBtn] });
+
+        const providerKey = state.settings.aiProvider || 'deepseek';
+        const providerCfg = AI_PROVIDERS[providerKey] || AI_PROVIDERS.deepseek;
+        const apiKey = (state.settings.apiKeys?.[providerKey] || '').trim();
+        const model = state.settings.aiModels?.[providerKey] || providerCfg.models[0];
+        const endpoint = (state.settings.aiEndpoints?.[providerKey] || providerCfg.endpoint).trim();
+
+        let result = null;
+        if (apiKey) {
+          try {
+            const catListText = state.categories.map(c => `- id:${c.id}, name:${c.name}, section:${c.section}`).join('\n');
+            const systemPrompt = `你是任务与DDL解析器。今天是 ${TODAY_STR}（星期日）。
+已有类别：
+${catListText}
+严格返回纯JSON：
+1) 新建类别：{"action":"create_category","name":"类别名","section":"academic|extracurricular|other"}
+2) 新建任务：{"action":"create_task","title":"精炼标题","section":"academic|extracurricular|other","categoryId":"匹配到的类别id或空","dueDate":"YYYY-MM-DD","dueTime":"HH:MM或空","priority":"high|medium|low","reminderLeadHours":24}`;
+
+            let resp;
+            if (providerCfg.format === 'anthropic') {
+              resp = await fetch(endpoint, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-api-key': apiKey,
+                  'anthropic-version': '2023-06-01',
+                  'anthropic-dangerous-direct-browser-access': 'true'
+                },
+                body: JSON.stringify({
+                  model,
+                  max_tokens: 512,
+                  system: systemPrompt,
+                  messages: [{ role: 'user', content: text }]
+                })
+              });
+            } else {
+              resp = await fetch(endpoint, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': `Bearer ${apiKey}`
+                },
+                body: JSON.stringify({
+                  model,
+                  messages: [
+                    { role: 'system', content: systemPrompt },
+                    { role: 'user', content: text }
+                  ],
+                  temperature: 0.1
+                })
+              });
+            }
+
+            if (resp.ok) {
+              const data = await resp.json();
+              const content = providerCfg.format === 'anthropic'
+                ? (data.content?.[0]?.text || '')
+                : (data.choices?.[0]?.message?.content || '');
+              result = JSON.parse(content.replace(/```json|```/g, '').trim());
+            }
+          } catch (err) {
+            console.warn('AI API fallback:', err);
+          }
+        }
+
+        if (!result) {
+          await new Promise(r => setTimeout(r, 200));
+          result = localParseInput(text);
+        }
+
+        applyAIResult(result);
+
+        document.getElementById('ai-input').value = '';
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `<i data-lucide="arrow-up" class="w-4 h-4"></i>`;
+        lucide.createIcons({ nodes: [submitBtn] });
+      }
+
+      function applyAIResult(res) {
+        if (res.action === 'create_category') {
+          const palette = ['#1456f0', '#7c3aed', '#ea5ec1', '#0ea5e9', '#10b981', '#f59e0b'];
+          const newCat = {
+            id: 'cat-' + Date.now(),
+            name: res.name || '新类别',
+            section: SECTION_META[res.section] ? res.section : 'academic',
+            color: palette[state.categories.length % palette.length]
+          };
+          state.categories.push(newCat);
+          state.activeSection = newCat.section;
+          state.activeCategoryId = newCat.id;
+          lastUndoAction = { type: 'category', id: newCat.id };
+          saveState();
+          renderAll();
+          showAIFeedback(`已新建类别：${SECTION_META[newCat.section].label} · ${newCat.name}`);
+          return;
+        }
+
+        const validSection = SECTION_META[res.section] ? res.section : 'other';
+        let cat = state.categories.find(c => c.id === res.categoryId);
+        if (!cat) cat = state.categories.find(c => c.section === validSection) || state.categories[0];
+
+        const newTask = {
+          id: 't-' + Date.now(),
+          title: res.title || '未命名事项',
+          section: cat ? cat.section : validSection,
+          categoryId: cat ? cat.id : '',
+          dueDate: /^\d{4}-\d{2}-\d{2}$/.test(res.dueDate) ? res.dueDate : addDays(TODAY_STR, 2),
+          dueTime: res.dueTime || '',
+          notes: '',
+          completed: false,
+          priority: ['high', 'medium', 'low'].includes(res.priority) ? res.priority : 'medium',
+          reminderLeadHours: Number(res.reminderLeadHours) || state.settings.defaultLeadHours,
+          reminderIntervalHours: state.settings.defaultIntervalHours,
+          createdAt: new Date().toISOString()
+        };
+        state.tasks.unshift(newTask);
+        lastUndoAction = { type: 'task', id: newTask.id };
+        saveState();
+        renderAll();
+
+        const catLabel = cat ? ` · ${cat.name}` : '';
+        showAIFeedback(`已归入 ${SECTION_META[newTask.section].label}${catLabel} · ${newTask.dueDate}`);
+      }
+
+      function showAIFeedback(msg) {
+        const banner = document.getElementById('ai-feedback');
+        document.getElementById('ai-feedback-text').textContent = msg;
+        banner.classList.remove('hidden');
+      }
+
+      // ==================== VOICE (MANUAL START / STOP) ====================
+      function setMicUI(active) {
+        const micBtn = document.getElementById('btn-mic');
+        const listeningBar = document.getElementById('listening-bar');
+        if (active) {
+          micBtn.classList.add('mic-pulse');
+          micBtn.style.background = 'linear-gradient(135deg, #e11d48 0%, #ea5ec1 100%)';
+          micBtn.title = '点击结束语音';
+          micBtn.innerHTML = '<i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>';
+          listeningBar.classList.remove('hidden');
+          listeningBar.classList.add('flex');
+        } else {
+          micBtn.classList.remove('mic-pulse');
+          micBtn.style.background = 'linear-gradient(135deg, #1456f0 0%, #7c3aed 60%, #ea5ec1 100%)';
+          micBtn.title = '点击开始语音';
+          micBtn.innerHTML = '<i data-lucide="mic" class="w-4 h-4"></i>';
+          listeningBar.classList.add('hidden');
+          listeningBar.classList.remove('flex');
+        }
+        lucide.createIcons({ nodes: [micBtn] });
+      }
+
+      function stopVoiceInput(shouldSubmit = false) {
+        manualListening = false;
+        setMicUI(false);
+        if (recognition) {
+          try { recognition.onend = null; recognition.stop(); } catch (e) {}
+          recognition = null;
+        }
+        if (shouldSubmit) {
+          const val = document.getElementById('ai-input').value.trim();
+          if (val) processWithAI(val);
+        }
+      }
+
+      function startRecognitionSession() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const input = document.getElementById('ai-input');
+        recognition = new SpeechRecognition();
+        recognition.lang = 'zh-CN';
+        recognition.continuous = true;
+        recognition.interimResults = true;
+
+        recognition.onresult = (event) => {
+          let interim = '';
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const seg = event.results[i][0].transcript;
+            if (event.results[i].isFinal) {
+              voiceFinalBuffer += seg;
+            } else {
+              interim += seg;
+            }
+          }
+          input.value = (voiceBaseText + voiceFinalBuffer + interim).trim();
+        };
+
+        recognition.onerror = (event) => {
+          if (event.error === 'not-allowed' || event.error === 'service-not-allowed' || event.error === 'audio-capture') {
+            stopVoiceInput(false);
+            showToast('麦克风不可用', '请检查浏览器麦克风权限。', '#f59e0b');
+          }
+          // Ignore 'no-speech' or transient silence errors so pauses never stop recording
+        };
+
+        recognition.onend = () => {
+          // If user hasn't manually stopped, seamlessly keep listening across pauses
+          if (manualListening) {
+            setTimeout(() => {
+              if (manualListening) {
+                try { startRecognitionSession(); } catch (e) { stopVoiceInput(false); }
+              }
+            }, 80);
+          }
+        };
+
+        recognition.start();
+      }
+
+      function toggleVoiceInput() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+          showToast('浏览器不支持语音识别', '请使用 Chrome / Safari 或直接输入。', '#f59e0b');
+          return;
+        }
+
+        if (manualListening) {
+          stopVoiceInput(true);
+          return;
+        }
+
+        const input = document.getElementById('ai-input');
+        voiceBaseText = input.value.trim() ? input.value.trim() + ' ' : '';
+        voiceFinalBuffer = '';
+        manualListening = true;
+        setMicUI(true);
+
+        try {
+          startRecognitionSession();
+        } catch (err) {
+          stopVoiceInput(false);
+          showToast('麦克风未启动', '', '#f59e0b');
+        }
+      }
+
+      // ==================== RENDER ====================
+      function getFilteredTasks() {
+        return state.tasks.filter(t => {
+          if (!state.showCompleted && t.completed) return false;
+          if (state.activeCategoryId) {
+            if (t.categoryId !== state.activeCategoryId) return false;
+          } else if (state.activeSection !== 'all') {
+            if (t.section !== state.activeSection) return false;
+          }
+          if (state.searchQuery.trim()) {
+            const q = state.searchQuery.trim().toLowerCase();
+            const cat = state.categories.find(c => c.id === t.categoryId);
+            const hay = `${t.title} ${t.notes || ''} ${cat ? cat.name : ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        }).sort((a, b) => {
+          if (a.completed !== b.completed) return a.completed ? 1 : -1;
+          return a.dueDate.localeCompare(b.dueDate);
+        });
+      }
+
+      function renderAll() {
+        applyThemeAndViews();
+        renderSidebar();
+        renderFilterHeader();
+        renderListView();
+        renderCalendarView();
+        renderTimelineView();
+        lucide.createIcons();
+        bindSpotlightCards();
+      }
+
+      function applyThemeAndViews() {
+        document.documentElement.classList.toggle('dark', !!state.settings.darkMode);
+        document.getElementById('cursor-aura').style.opacity = state.settings.motionEnabled ? '1' : '0';
+        document.getElementById('ambient-canvas').style.opacity = state.settings.motionEnabled ? '1' : '0';
+
+        const dot = document.getElementById('api-status-dot');
+        const activeProv = state.settings.aiProvider || 'deepseek';
+        const hasKey = !!(state.settings.apiKeys?.[activeProv] || '').trim();
+        dot.className = hasKey ? 'w-2 h-2 rounded-full bg-blue-500' : 'w-2 h-2 rounded-full bg-emerald-500';
+
+        if (!state.settings.enableTimeSchedule && state.activeView === 'timeline') {
+          state.activeView = 'list';
+        }
+
+        ['list', 'calendar', 'timeline'].forEach(v => {
+          const btn = document.getElementById('btn-view-' + v);
+          const panel = document.getElementById('view-' + v);
+          const isActive = state.activeView === v;
+          btn.className = `pill-btn px-3 py-1 text-xs font-medium flex items-center gap-1.5 ${
+            isActive ? 'bg-white dark:bg-slate-800 text-main shadow-xs' : 'text-sub hover:text-main'
+          }`;
+          if (v === 'timeline' && !state.settings.enableTimeSchedule) btn.classList.add('hidden');
+          panel.classList.toggle('hidden', !isActive);
+        });
+      }
+
+      function renderSidebar() {
+        const pendingAll = state.tasks.filter(t => !t.completed).length;
+        document.getElementById('count-all').textContent = pendingAll;
+
+        const allBtn = document.getElementById('filter-all');
+        const isAll = state.activeSection === 'all' && !state.activeCategoryId;
+        allBtn.className = `w-full px-3 py-2 rounded-xl text-left text-[13px] font-medium flex items-center justify-between transition-colors ${
+          isAll ? 'bg-blue-600/10 text-blue-600 dark:text-blue-400' : 'hover:bg-slate-500/5 text-main'
+        }`;
+
+        const container = document.getElementById('sidebar-sections');
+        container.innerHTML = '';
+
+        ['academic', 'extracurricular', 'other'].forEach(secKey => {
+          const meta = SECTION_META[secKey];
+          const secCount = state.tasks.filter(t => !t.completed && t.section === secKey).length;
+          const isSecActive = state.activeSection === secKey && !state.activeCategoryId;
+          const cats = state.categories.filter(c => c.section === secKey);
+
+          const wrap = document.createElement('div');
+          wrap.className = 'space-y-1';
+          wrap.innerHTML = `
+            <button type="button" data-section="${secKey}" class="sec-filter-btn w-full px-3 py-1.5 rounded-xl text-left text-xs font-semibold flex items-center justify-between transition-colors ${
+              isSecActive ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-sub hover:bg-slate-500/5 hover:text-main'
+            }">
+              <span class="flex items-center gap-2">
+                <i data-lucide="${meta.icon}" class="w-3.5 h-3.5" style="color:${isSecActive ? 'currentColor' : meta.accent}"></i>
+                <span>${meta.label}</span>
+              </span>
+              <span class="text-[11px] opacity-75">${secCount}</span>
+            </button>
+            <div class="pl-3 space-y-0.5">
+              ${cats.map(c => {
+                const cnt = state.tasks.filter(t => !t.completed && t.categoryId === c.id).length;
+                const active = state.activeCategoryId === c.id;
+                return `
+                  <div class="group flex items-center gap-1">
+                    <button type="button" data-cat-id="${c.id}" class="cat-filter-btn flex-1 px-2.5 py-1.5 rounded-lg text-left text-[13px] flex items-center justify-between transition-colors ${
+                      active ? 'bg-blue-600/10 text-blue-600 dark:text-blue-400 font-medium' : 'text-sub hover:bg-slate-500/5 hover:text-main'
+                    }">
+                      <span class="flex items-center gap-2 truncate">
+                        <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${c.color};"></span>
+                        <span class="truncate">${escapeHtml(c.name)}</span>
+                      </span>
+                      <span class="text-[11px] text-dim">${cnt}</span>
+                    </button>
+                    <button type="button" data-del-cat="${c.id}" title="删除" class="del-cat-btn opacity-0 group-hover:opacity-100 p-1 text-dim hover:text-rose-500 transition-opacity">
+                      <i data-lucide="x" class="w-3 h-3"></i>
+                    </button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `;
+          container.appendChild(wrap);
+        });
+
+        container.querySelectorAll('.sec-filter-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.activeSection = btn.dataset.section;
+            state.activeCategoryId = null;
+            closeMobileSidebar();
+            renderAll();
+          });
+        });
+        container.querySelectorAll('.cat-filter-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const cat = state.categories.find(c => c.id === btn.dataset.catId);
+            if (cat) {
+              state.activeSection = cat.section;
+              state.activeCategoryId = cat.id;
+              closeMobileSidebar();
+              renderAll();
+            }
+          });
+        });
+        container.querySelectorAll('.del-cat-btn').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const id = btn.dataset.delCat;
+            state.categories = state.categories.filter(c => c.id !== id);
+            if (state.activeCategoryId === id) state.activeCategoryId = null;
+            saveState();
+            renderAll();
+          });
+        });
+      }
+
+      function renderFilterHeader() {
+        const titleEl = document.getElementById('current-filter-title');
+        const badgeEl = document.getElementById('current-filter-badge');
+
+        if (state.activeCategoryId) {
+          const cat = state.categories.find(c => c.id === state.activeCategoryId);
+          if (cat) {
+            titleEl.textContent = cat.name;
+            badgeEl.textContent = SECTION_META[cat.section].label;
+            badgeEl.style.color = cat.color;
+            badgeEl.style.borderColor = cat.color + '44';
+            badgeEl.style.background = cat.color + '14';
+            badgeEl.classList.remove('hidden');
+            return;
+          }
+        }
+        badgeEl.classList.add('hidden');
+        titleEl.textContent = state.activeSection === 'all' ? '全部' : SECTION_META[state.activeSection].label;
+      }
+
+      function renderTaskCardHtml(t) {
+        const cat = state.categories.find(c => c.id === t.categoryId);
+        const secMeta = SECTION_META[t.section] || SECTION_META.other;
+        const due = formatFriendlyDue(t.dueDate, t.dueTime);
+        const toneClasses = {
+          overdue: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
+          today: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
+          soon: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
+          normal: 'surface-subtle text-sub border-hair'
+        };
+
+        return `
+          <div class="group glass-card magnetic-card rounded-[18px] px-4 py-3.5 flex items-start gap-3 ${t.completed ? 'opacity-55' : ''}" data-task-id="${t.id}">
+            <button type="button" class="task-check-btn mt-0.5 w-4.5 h-4.5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+              t.completed ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600 hover:border-blue-500'
+            }" data-id="${t.id}" style="width:18px;height:18px;">
+              ${t.completed ? '<i data-lucide="check" class="w-2.5 h-2.5"></i>' : ''}
+            </button>
+
+            <div class="flex-1 min-w-0">
+              <div class="text-sm font-medium text-main leading-snug ${t.completed ? 'line-through text-sub' : ''}">${escapeHtml(t.title)}</div>
+              ${t.notes ? `<p class="text-xs text-sub mt-0.5 truncate">${escapeHtml(t.notes)}</p>` : ''}
+              <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-dim">
+                <span class="font-medium px-2 py-0.5 rounded-full" style="background:${secMeta.softBg}; color:${secMeta.accent};">${secMeta.label}</span>
+                ${cat ? `<span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full" style="background:${cat.color};"></span>${escapeHtml(cat.name)}</span>` : ''}
+                <span>· ${formatLeadLabel(t.reminderLeadHours)}/${formatIntervalLabel(t.reminderIntervalHours)}</span>
+                ${state.settings.enableTimeSchedule && t.dueTime ? `<span class="text-blue-600 dark:text-blue-400">· ${t.dueTime}</span>` : ''}
+              </div>
+            </div>
+
+            <div class="flex flex-col items-end gap-1.5 shrink-0">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${toneClasses[due.tone]}">${due.label}</span>
+              <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button type="button" class="task-edit-btn p-1 rounded-full surface-subtle text-sub hover:text-blue-600" data-id="${t.id}" title="编辑">
+                  <i data-lucide="pencil" class="w-3 h-3"></i>
+                </button>
+                <button type="button" class="task-del-btn p-1 rounded-full surface-subtle text-sub hover:text-rose-500" data-id="${t.id}" title="删除">
+                  <i data-lucide="trash-2" class="w-3 h-3"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderListView() {
+        const container = document.getElementById('view-list');
+        const tasks = getFilteredTasks();
+        if (!tasks.length) {
+          container.innerHTML = `<div class="py-16 text-center text-xs text-dim">暂无事项</div>`;
+          return;
+        }
+        container.innerHTML = tasks.map(renderTaskCardHtml).join('');
+        attachTaskCardHandlers(container);
+      }
+
+      function attachTaskCardHandlers(root) {
+        root.querySelectorAll('.task-check-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const t = state.tasks.find(x => x.id === btn.dataset.id);
+            if (t) { t.completed = !t.completed; saveState(); renderAll(); }
+          });
+        });
+        root.querySelectorAll('.task-del-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.tasks = state.tasks.filter(x => x.id !== btn.dataset.id);
+            saveState();
+            renderAll();
+          });
+        });
+        root.querySelectorAll('.task-edit-btn').forEach(btn => {
+          btn.addEventListener('click', () => openTaskModal(btn.dataset.id));
+        });
+      }
+
+      function renderCalendarView() {
+        const y = state.calendarYear;
+        const m = state.calendarMonth;
+        document.getElementById('cal-month-label').textContent = `${y}年 ${m + 1}月`;
+
+        const firstDay = new Date(y, m, 1).getDay();
+        const daysInMonth = new Date(y, m + 1, 0).getDate();
+        const grid = document.getElementById('cal-grid');
+        const filtered = getFilteredTasks();
+
+        let html = '';
+        for (let i = 0; i < firstDay; i++) {
+          html += `<div class="min-h-[68px] rounded-xl surface-subtle opacity-30"></div>`;
+        }
+
+        for (let d = 1; d <= daysInMonth; d++) {
+          const dateStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          const isToday = dateStr === TODAY_STR;
+          const isSelected = dateStr === state.selectedCalendarDate;
+          const dayTasks = filtered.filter(t => t.dueDate === dateStr);
+
+          html += `
+            <button type="button" data-date="${dateStr}" class="cal-day-cell text-left min-h-[68px] p-1.5 rounded-xl border transition-all flex flex-col ${
+              isSelected ? 'border-blue-500 bg-blue-500/8' : 'border-hair hover:border-blue-500/40 surface-subtle'
+            }">
+              <span class="text-[11px] font-semibold w-5 h-5 rounded-full flex items-center justify-center mb-1 ${
+                isToday ? 'bg-blue-600 text-white' : 'text-main'
+              }">${d}</span>
+              <div class="space-y-0.5 w-full overflow-hidden">
+                ${dayTasks.slice(0, 2).map(t => {
+                  const cat = state.categories.find(c => c.id === t.categoryId);
+                  const col = cat ? cat.color : '#1456f0';
+                  return `<div class="text-[10px] truncate px-1 py-0.5 rounded font-medium" style="background:${col}18; color:${col};">${escapeHtml(t.title)}</div>`;
+                }).join('')}
+                ${dayTasks.length > 2 ? `<div class="text-[10px] text-dim px-1">+${dayTasks.length - 2}</div>` : ''}
+              </div>
+            </button>
+          `;
+        }
+
+        grid.innerHTML = html;
+        grid.querySelectorAll('.cal-day-cell').forEach(cell => {
+          cell.addEventListener('click', () => {
+            state.selectedCalendarDate = cell.dataset.date;
+            renderCalendarView();
+            lucide.createIcons();
+          });
+        });
+
+        document.getElementById('cal-selected-title').textContent = state.selectedCalendarDate;
+        const dayTasks = filtered.filter(t => t.dueDate === state.selectedCalendarDate);
+        const dayContainer = document.getElementById('cal-day-tasks');
+        if (!dayTasks.length) {
+          dayContainer.innerHTML = `<div class="text-xs text-dim py-3 text-center">无事项</div>`;
+        } else {
+          dayContainer.innerHTML = dayTasks.map(renderTaskCardHtml).join('');
+          attachTaskCardHandlers(dayContainer);
+        }
+      }
+
+      function renderTimelineView() {
+        const container = document.getElementById('timeline-content');
+        const timed = getFilteredTasks().filter(t => t.dueTime);
+        if (!timed.length) {
+          container.innerHTML = `<div class="text-xs text-dim py-10 text-center">暂无设定具体时刻的事项</div>`;
+          return;
+        }
+        container.innerHTML = timed
+          .sort((a, b) => (a.dueDate + a.dueTime).localeCompare(b.dueDate + b.dueTime))
+          .map(t => {
+            const cat = state.categories.find(c => c.id === t.categoryId);
+            const col = cat ? cat.color : '#1456f0';
+            return `
+              <div class="flex items-center gap-3.5 p-3 rounded-2xl surface-subtle border border-hair">
+                <div class="w-20 shrink-0 text-right">
+                  <div class="font-display font-semibold text-sm text-main">${t.dueTime}</div>
+                  <div class="text-[10px] text-dim">${t.dueDate}</div>
+                </div>
+                <div class="w-1 h-8 rounded-full shrink-0" style="background:${col};"></div>
+                <div class="flex-1 min-w-0">
+                  <div class="text-sm font-medium text-main truncate">${escapeHtml(t.title)}</div>
+                  <div class="text-[11px] text-sub">${cat ? escapeHtml(cat.name) : SECTION_META[t.section].label}</div>
+                </div>
+              </div>
+            `;
+          }).join('');
+      }
+
+      // ==================== MODALS & MOBILE DRAWER ====================
+      function openMobileSidebar() {
+        document.getElementById('left-sidebar').classList.remove('-translate-x-full');
+        document.getElementById('sidebar-backdrop').classList.remove('hidden');
+      }
+
+      function closeMobileSidebar() {
+        document.getElementById('left-sidebar').classList.add('-translate-x-full');
+        document.getElementById('sidebar-backdrop').classList.add('hidden');
+      }
+
+      function populateCategorySelect(section, selectedId) {
+        const sel = document.getElementById('task-category-select');
+        const cats = state.categories.filter(c => c.section === section);
+        sel.innerHTML = cats.map(c => `<option value="${c.id}" ${c.id === selectedId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
+      }
+
+      function openTaskModal(editId = null, defaultDate = null) {
+        const modal = document.getElementById('modal-task');
+        document.getElementById('task-time-wrap').classList.toggle('hidden', !state.settings.enableTimeSchedule);
+
+        if (editId) {
+          const t = state.tasks.find(x => x.id === editId);
+          if (!t) return;
+          document.getElementById('modal-task-title').textContent = '编辑事项';
+          document.getElementById('task-edit-id').value = t.id;
+          document.getElementById('task-title-input').value = t.title;
+          document.getElementById('task-section-select').value = t.section;
+          populateCategorySelect(t.section, t.categoryId);
+          document.getElementById('task-date-input').value = t.dueDate;
+          document.getElementById('task-time-input').value = t.dueTime || '';
+          document.getElementById('task-priority-select').value = t.priority;
+          document.getElementById('task-lead-select').value = String(t.reminderLeadHours);
+          document.getElementById('task-interval-select').value = String(t.reminderIntervalHours);
+          document.getElementById('task-notes-input').value = t.notes || '';
+        } else {
+          document.getElementById('modal-task-title').textContent = '新建事项';
+          document.getElementById('task-edit-id').value = '';
+          document.getElementById('task-title-input').value = '';
+          const sec = state.activeSection === 'all' ? 'academic' : state.activeSection;
+          document.getElementById('task-section-select').value = sec;
+          populateCategorySelect(sec, state.activeCategoryId || '');
+          document.getElementById('task-date-input').value = defaultDate || addDays(TODAY_STR, 2);
+          document.getElementById('task-time-input').value = '';
+          document.getElementById('task-priority-select').value = 'medium';
+          document.getElementById('task-lead-select').value = String(state.settings.defaultLeadHours);
+          document.getElementById('task-interval-select').value = String(state.settings.defaultIntervalHours);
+          document.getElementById('task-notes-input').value = '';
+        }
+        modal.classList.remove('hidden');
+      }
+
+      function populateProviderFields(providerKey) {
+        const cfg = AI_PROVIDERS[providerKey] || AI_PROVIDERS.deepseek;
+        const modelSel = document.getElementById('setting-model');
+        const savedModel = state.settings.aiModels?.[providerKey] || cfg.models[0];
+        modelSel.innerHTML = cfg.models.map(m => `<option value="${m}" ${m === savedModel ? 'selected' : ''}>${m}</option>`).join('');
+        document.getElementById('setting-api-key').value = state.settings.apiKeys?.[providerKey] || '';
+        document.getElementById('setting-api-key').placeholder = `${cfg.label} API Key`;
+        document.getElementById('setting-endpoint').value = state.settings.aiEndpoints?.[providerKey] || cfg.endpoint;
+      }
+
+      function openSettingsModal() {
+        const prov = state.settings.aiProvider || 'deepseek';
+        document.getElementById('setting-provider').value = prov;
+        populateProviderFields(prov);
+        document.getElementById('setting-lead').value = String(state.settings.defaultLeadHours);
+        document.getElementById('setting-interval').value = String(state.settings.defaultIntervalHours);
+        document.getElementById('setting-sound').checked = !!state.settings.soundEnabled;
+        document.getElementById('setting-enable-schedule').checked = !!state.settings.enableTimeSchedule;
+        document.getElementById('setting-show-completed').checked = !!state.showCompleted;
+        document.getElementById('setting-dark-mode').checked = !!state.settings.darkMode;
+        document.getElementById('setting-motion').checked = !!state.settings.motionEnabled;
+        document.getElementById('modal-settings').classList.remove('hidden');
+      }
+
+      // ==================== MOUSE-REACTIVE ANIMATION ====================
+      let mouseX = window.innerWidth * 0.55;
+      let mouseY = window.innerHeight * 0.35;
+      let smoothX = mouseX;
+      let smoothY = mouseY;
+      let velX = 0;
+      let velY = 0;
+
+      function initMouseAnimation() {
+        const canvas = document.getElementById('ambient-canvas');
+        const ctx = canvas.getContext('2d');
+        const aura = document.getElementById('cursor-aura');
+        let w = 0, h = 0, dpr = 1;
+
+        function resize() {
+          dpr = Math.min(window.devicePixelRatio || 1, 2);
+          w = window.innerWidth;
+          h = window.innerHeight;
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        resize();
+        window.addEventListener('resize', resize);
+
+        window.addEventListener('mousemove', (e) => {
+          velX = e.clientX - mouseX;
+          velY = e.clientY - mouseY;
+          mouseX = e.clientX;
+          mouseY = e.clientY;
+        }, { passive: true });
+
+        let t = 0;
+        function tick() {
+          requestAnimationFrame(tick);
+          if (!state.settings.motionEnabled) return;
+
+          t += 0.012;
+          smoothX += (mouseX - smoothX) * 0.09;
+          smoothY += (mouseY - smoothY) * 0.09;
+          velX *= 0.9;
+          velY *= 0.9;
+
+          aura.style.left = smoothX + 'px';
+          aura.style.top = smoothY + 'px';
+
+          ctx.clearRect(0, 0, w, h);
+          const spacing = 42;
+          const radius = 200;
+          const isDark = state.settings.darkMode;
+          const baseColor = isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.07)';
+
+          for (let x = spacing / 2; x < w; x += spacing) {
+            for (let y = spacing / 2; y < h; y += spacing) {
+              const dx = x - smoothX;
+              const dy = y - smoothY;
+              const dist = Math.hypot(dx, dy);
+
+              if (dist < radius) {
+                const force = 1 - dist / radius;
+                const push = force * 9;
+                const angle = Math.atan2(dy, dx);
+                const px = x + Math.cos(angle) * push + velX * force * 0.22;
+                const py = y + Math.sin(angle) * push + velY * force * 0.22;
+                const r = 1.1 + force * 1.8;
+
+                ctx.beginPath();
+                ctx.arc(px, py, r, 0, Math.PI * 2);
+                const hue = 220 + (angle / Math.PI) * 50 + Math.sin(t) * 15;
+                ctx.fillStyle = `hsla(${hue}, 82%, ${isDark ? 68 : 54}%, ${0.16 + force * 0.44})`;
+                ctx.fill();
+              } else {
+                ctx.beginPath();
+                ctx.arc(x, y, 0.95, 0, Math.PI * 2);
+                ctx.fillStyle = baseColor;
+                ctx.fill();
+              }
+            }
+          }
+        }
+        tick();
+      }
+
+      function bindSpotlightCards() {
+        document.querySelectorAll('.glass-card').forEach(card => {
+          if (card.dataset.spotlightBound) return;
+          card.dataset.spotlightBound = '1';
+          card.addEventListener('mousemove', (e) => {
+            if (!state.settings.motionEnabled) return;
+            const rect = card.getBoundingClientRect();
+            card.style.setProperty('--mx', (e.clientX - rect.left) + 'px');
+            card.style.setProperty('--my', (e.clientY - rect.top) + 'px');
+          }, { passive: true });
+        });
+      }
+
+      // ==================== EVENTS ====================
+      function bindEvents() {
+        document.getElementById('btn-mobile-menu').addEventListener('click', openMobileSidebar);
+        document.getElementById('sidebar-backdrop').addEventListener('click', closeMobileSidebar);
+
+        document.getElementById('btn-view-list').addEventListener('click', () => { state.activeView = 'list'; saveState(); renderAll(); });
+        document.getElementById('btn-view-calendar').addEventListener('click', () => { state.activeView = 'calendar'; saveState(); renderAll(); });
+        document.getElementById('btn-view-timeline').addEventListener('click', () => { state.activeView = 'timeline'; saveState(); renderAll(); });
+
+        document.getElementById('btn-open-settings').addEventListener('click', openSettingsModal);
+
+        document.getElementById('btn-mic').addEventListener('click', toggleVoiceInput);
+        document.getElementById('btn-ai-submit').addEventListener('click', () => {
+          if (manualListening) stopVoiceInput(false);
+          processWithAI(document.getElementById('ai-input').value);
+        });
+        document.getElementById('ai-input').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (manualListening) stopVoiceInput(false);
+            processWithAI(e.target.value);
+          }
+        });
+
+        document.getElementById('btn-ai-dismiss').addEventListener('click', () => {
+          document.getElementById('ai-feedback').classList.add('hidden');
+        });
+        document.getElementById('btn-ai-undo').addEventListener('click', () => {
+          if (!lastUndoAction) return;
+          if (lastUndoAction.type === 'task') state.tasks = state.tasks.filter(t => t.id !== lastUndoAction.id);
+          else if (lastUndoAction.type === 'category') {
+            state.categories = state.categories.filter(c => c.id !== lastUndoAction.id);
+            if (state.activeCategoryId === lastUndoAction.id) state.activeCategoryId = null;
+          }
+          lastUndoAction = null;
+          document.getElementById('ai-feedback').classList.add('hidden');
+          saveState();
+          renderAll();
+        });
+
+        document.getElementById('filter-all').addEventListener('click', () => {
+          state.activeSection = 'all';
+          state.activeCategoryId = null;
+          closeMobileSidebar();
+          renderAll();
+        });
+        document.getElementById('search-input').addEventListener('input', (e) => {
+          state.searchQuery = e.target.value;
+          renderAll();
+        });
+
+        // Calendar nav
+        document.getElementById('btn-cal-prev').addEventListener('click', () => {
+          state.calendarMonth--;
+          if (state.calendarMonth < 0) { state.calendarMonth = 11; state.calendarYear--; }
+          renderCalendarView();
+          lucide.createIcons();
+        });
+        document.getElementById('btn-cal-next').addEventListener('click', () => {
+          state.calendarMonth++;
+          if (state.calendarMonth > 11) { state.calendarMonth = 0; state.calendarYear++; }
+          renderCalendarView();
+          lucide.createIcons();
+        });
+        document.getElementById('btn-cal-today').addEventListener('click', () => {
+          state.calendarYear = 2026;
+          state.calendarMonth = 11;
+          state.selectedCalendarDate = TODAY_STR;
+          renderCalendarView();
+          lucide.createIcons();
+        });
+        document.getElementById('btn-cal-add-day').addEventListener('click', () => openTaskModal(null, state.selectedCalendarDate));
+
+        // Task modal
+        document.getElementById('btn-open-task-modal').addEventListener('click', () => openTaskModal());
+        document.getElementById('btn-close-task-modal').addEventListener('click', () => document.getElementById('modal-task').classList.add('hidden'));
+        document.getElementById('btn-cancel-task').addEventListener('click', () => document.getElementById('modal-task').classList.add('hidden'));
+        document.getElementById('task-section-select').addEventListener('change', (e) => populateCategorySelect(e.target.value, ''));
+        document.getElementById('form-task').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const editId = document.getElementById('task-edit-id').value;
+          const payload = {
+            title: document.getElementById('task-title-input').value.trim(),
+            section: document.getElementById('task-section-select').value,
+            categoryId: document.getElementById('task-category-select').value,
+            dueDate: document.getElementById('task-date-input').value,
+            dueTime: state.settings.enableTimeSchedule ? document.getElementById('task-time-input').value : '',
+            priority: document.getElementById('task-priority-select').value,
+            reminderLeadHours: Number(document.getElementById('task-lead-select').value),
+            reminderIntervalHours: Number(document.getElementById('task-interval-select').value),
+            notes: document.getElementById('task-notes-input').value.trim()
+          };
+          if (editId) {
+            const idx = state.tasks.findIndex(t => t.id === editId);
+            if (idx >= 0) state.tasks[idx] = { ...state.tasks[idx], ...payload };
+          } else {
+            state.tasks.unshift({ id: 't-' + Date.now(), ...payload, completed: false, createdAt: new Date().toISOString() });
+          }
+          document.getElementById('modal-task').classList.add('hidden');
+          saveState();
+          renderAll();
+        });
+
+        // Category modal
+        document.getElementById('btn-open-cat-modal').addEventListener('click', () => {
+          document.getElementById('cat-name-input').value = '';
+          document.getElementById('modal-category').classList.remove('hidden');
+        });
+        document.getElementById('btn-close-cat-modal').addEventListener('click', () => document.getElementById('modal-category').classList.add('hidden'));
+        document.getElementById('btn-cancel-cat').addEventListener('click', () => document.getElementById('modal-category').classList.add('hidden'));
+        document.querySelectorAll('.cat-color-opt').forEach(btn => {
+          btn.addEventListener('click', () => {
+            selectedCatColor = btn.dataset.color;
+            document.querySelectorAll('.cat-color-opt').forEach(b => b.classList.remove('ring-2', 'ring-offset-2', 'ring-blue-500'));
+            btn.classList.add('ring-2', 'ring-offset-2', 'ring-blue-500');
+          });
+        });
+        document.getElementById('form-category').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = document.getElementById('cat-name-input').value.trim();
+          if (!name) return;
+          const section = document.getElementById('cat-section-select').value;
+          const newCat = { id: 'cat-' + Date.now(), name, section, color: selectedCatColor };
+          state.categories.push(newCat);
+          state.activeSection = section;
+          state.activeCategoryId = newCat.id;
+          document.getElementById('modal-category').classList.add('hidden');
+          saveState();
+          renderAll();
+        });
+
+        // Settings modal
+        document.getElementById('setting-provider').addEventListener('change', (e) => {
+          const prevProv = state.settings.aiProvider || 'deepseek';
+          if (!state.settings.apiKeys) state.settings.apiKeys = {};
+          if (!state.settings.aiModels) state.settings.aiModels = {};
+          if (!state.settings.aiEndpoints) state.settings.aiEndpoints = {};
+          state.settings.apiKeys[prevProv] = document.getElementById('setting-api-key').value.trim();
+          state.settings.aiModels[prevProv] = document.getElementById('setting-model').value;
+          state.settings.aiEndpoints[prevProv] = document.getElementById('setting-endpoint').value.trim();
+          state.settings.aiProvider = e.target.value;
+          populateProviderFields(e.target.value);
+        });
+        document.getElementById('btn-close-settings').addEventListener('click', () => document.getElementById('modal-settings').classList.add('hidden'));
+        document.getElementById('btn-save-settings').addEventListener('click', () => {
+          const prov = document.getElementById('setting-provider').value;
+          const cfg = AI_PROVIDERS[prov] || AI_PROVIDERS.deepseek;
+          state.settings.aiProvider = prov;
+          if (!state.settings.apiKeys) state.settings.apiKeys = {};
+          if (!state.settings.aiModels) state.settings.aiModels = {};
+          if (!state.settings.aiEndpoints) state.settings.aiEndpoints = {};
+          state.settings.apiKeys[prov] = document.getElementById('setting-api-key').value.trim();
+          state.settings.aiModels[prov] = document.getElementById('setting-model').value || cfg.models[0];
+          state.settings.aiEndpoints[prov] = document.getElementById('setting-endpoint').value.trim() || cfg.endpoint;
+          state.settings.defaultLeadHours = Number(document.getElementById('setting-lead').value);
+          state.settings.defaultIntervalHours = Number(document.getElementById('setting-interval').value);
+          state.settings.soundEnabled = document.getElementById('setting-sound').checked;
+          state.settings.enableTimeSchedule = document.getElementById('setting-enable-schedule').checked;
+          state.showCompleted = document.getElementById('setting-show-completed').checked;
+          state.settings.darkMode = document.getElementById('setting-dark-mode').checked;
+          state.settings.motionEnabled = document.getElementById('setting-motion').checked;
+          document.getElementById('modal-settings').classList.add('hidden');
+          saveState();
+          renderAll();
+        });
+
+        document.getElementById('btn-test-reminder').addEventListener('click', () => {
+          playChime();
+          const upcoming = state.tasks.filter(t => !t.completed).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
+          const title = upcoming ? upcoming.title : 'PulseDDL 提醒测试';
+          const body = upcoming ? `截止 ${upcoming.dueDate}` : '通知正常';
+          showToast(title, body, '#1456f0');
+          if (window.macBridge && window.macBridge.sendNativeNotification) {
+            window.macBridge.sendNativeNotification({ title, body });
+          } else if ('Notification' in window && Notification.permission === 'granted') {
+            try { new Notification(title, { body }); } catch (e) {}
+          }
+        });
+
+        document.getElementById('btn-request-notif').addEventListener('click', () => {
+          if (!('Notification' in window)) {
+            showToast('不支持桌面通知', '', '#f59e0b');
+            return;
+          }
+          Notification.requestPermission().then(perm => {
+            showToast(perm === 'granted' ? '已开启桌面通知' : '未授权桌面通知', '', perm === 'granted' ? '#10b981' : '#f59e0b');
+          });
+        });
+
+        document.getElementById('btn-export-json').addEventListener('click', () => {
+          const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `pulseddl-${TODAY_STR}.json`;
+          a.click();
+          URL.revokeObjectURL(url);
+        });
+
+        document.getElementById('btn-reset-demo').addEventListener('click', () => {
+          state = getDefaultState();
+          saveState();
+          document.getElementById('modal-settings').classList.add('hidden');
+          renderAll();
+        });
+
+        window.addEventListener('keydown', (e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+            e.preventDefault();
+            document.getElementById('ai-input').focus();
+          }
+        });
+      }
+
+      document.getElementById('btn-sync-mac-cal').addEventListener('click', async () => {
+        if (!window.macBridge || !window.macBridge.syncCalendarTasks) {
+          showToast('请在 macOS 桌面端使用', '打包运行桌面端后即可直接写入 Apple 日历。', '#f59e0b');
+          return;
+        }
+        const res = await window.macBridge.syncCalendarTasks(state.tasks);
+        if (res && res.ok) {
+          showToast('已同步到 Apple 日历', `共更新 ${res.count} 条待办至「PulseDDL」日历。`, '#10b981');
+        } else {
+          showToast('日历同步未完成', res?.message || '请检查系统日历权限。', '#f59e0b');
+        }
+      });
+
+      document.getElementById('btn-check-update').addEventListener('click', () => {
+        if (!window.macBridge || !window.macBridge.checkForUpdates) {
+          showToast('仅桌面端支持自动更新', '', '#f59e0b');
+          return;
+        }
+        window.macBridge.checkForUpdates();
+      });
+
+      document.getElementById('btn-install-update').addEventListener('click', () => {
+        if (window.macBridge && window.macBridge.installUpdate) {
+          window.macBridge.installUpdate();
+        }
+      });
+
+      if (window.macBridge) {
+        if (window.macBridge.updateScheduledTasks) {
+          window.macBridge.updateScheduledTasks(state.tasks);
+        }
+        if (window.macBridge.onUpdateStatus) {
+          window.macBridge.onUpdateStatus(({ status, detail }) => {
+            const el = document.getElementById('mac-update-status');
+            if (el) el.textContent = detail || '';
+            if (status === 'downloaded') {
+              document.getElementById('btn-install-update').classList.remove('hidden');
+            }
+          });
+        }
+      }
+
+      bindEvents();
+      renderAll();
+      initMouseAnimation();
+    })();
+  </script>
+</body>
+</html>

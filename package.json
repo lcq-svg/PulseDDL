@@ -1,0 +1,57 @@
+{
+  "name": "pulseddl",
+  "version": "1.0.0",
+  "description": "PulseDDL — 极简 AI 语音提醒与 DDL 管理桌面端 (macOS Apple Silicon)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:mac": "electron-builder --mac --arm64",
+    "dist:mac-universal": "electron-builder --mac --universal",
+    "publish:mac": "electron-builder --mac --arm64 --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.pulseddl.app",
+    "productName": "PulseDDL",
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["arm64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["arm64"]
+        }
+      ],
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "PulseDDL 需要使用麦克风进行语音记录与 AI 解析。",
+        "NSCalendarsUsageDescription": "PulseDDL 需要访问系统日历以同步你的 DDL 截止事项。",
+        "NSAppleEventsUsageDescription": "PulseDDL 需要通过系统事件将 DDL 同步到 Apple 日历。"
+      }
+    },
+    "dmg": {
+      "title": "PulseDDL",
+      "contents": [
+        { "x": 130, "y": 220 },
+        { "x": 410, "y": 220, "type": "link", "path": "/Applications" }
+      ]
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "lcq-svg",
+        "repo": "PulseDDL"
+      }
+    ]
+  }
+}
