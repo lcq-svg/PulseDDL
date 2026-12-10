@@ -2,6 +2,7 @@
   "name": "pulseddl",
   "version": "1.0.1",
   "description": "PulseDDL — 极简 AI 语音提醒与 DDL 管理桌面端 (macOS Apple Silicon)",
+  "author": "lcq-svg",
   "main": "main.js",
   "scripts": {
     "start": "electron .",

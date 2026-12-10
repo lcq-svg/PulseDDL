@@ -195,7 +195,12 @@
     .text-dim { color: var(--text-muted); }
     .border-hair { border-color: var(--border-hairline); }
     .mac-drag { -webkit-app-region: drag; }
-    .mac-no-drag { -webkit-app-region: no-drag; }
+    .mac-no-drag,
+    .mac-drag button,
+    .mac-drag input,
+    .mac-drag select,
+    .mac-drag textarea,
+    .mac-drag a { -webkit-app-region: no-drag; }
   </style>
 </head>
 <body class="h-screen w-screen overflow-hidden selection:bg-blue-500/20">
@@ -210,15 +215,18 @@
   <div class="relative z-10 h-full w-full flex overflow-hidden">
     <!-- FIXED LEFT SIDEBAR -->
     <aside id="left-sidebar" class="sidebar-shell fixed md:static inset-y-0 left-0 z-40 w-60 lg:w-64 shrink-0 h-full flex flex-col -translate-x-full md:translate-x-0 transition-transform duration-250 ease-out">
+      <!-- macOS Traffic Lights Safe Area -->
+      <div class="h-10 shrink-0 mac-drag"></div>
+
       <!-- Brand -->
-      <div class="h-16 px-5 flex items-center justify-between shrink-0">
+      <div class="h-12 px-5 flex items-center justify-between shrink-0 mac-drag">
         <div class="flex items-center gap-2.5">
           <div class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 shadow-xs" style="background: linear-gradient(135deg, #1456f0 0%, #7c3aed 58%, #ea5ec1 100%);">
             <i data-lucide="sparkles" class="w-3.5 h-3.5 text-white"></i>
           </div>
           <span class="font-display font-semibold text-[15px] tracking-tight text-main">PulseDDL</span>
         </div>
-        <button id="btn-open-cat-modal" type="button" title="新建类别" class="pill-btn w-7 h-7 surface-subtle hover:bg-blue-500/10 text-sub hover:text-blue-600 flex items-center justify-center">
+        <button id="btn-open-cat-modal" type="button" title="新建类别" class="mac-no-drag pill-btn w-7 h-7 surface-subtle hover:bg-blue-500/10 text-sub hover:text-blue-600 flex items-center justify-center">
           <i data-lucide="plus" class="w-3.5 h-3.5"></i>
         </button>
       </div>
@@ -251,40 +259,40 @@
     <!-- RIGHT WORKSPACE (Fixed Top Bar + Voice Bar, Scrollable Content Below) -->
     <div class="flex-1 min-w-0 h-full flex flex-col overflow-hidden">
       <!-- Minimal Top Bar -->
-      <header class="h-16 px-4 sm:px-8 shrink-0 flex items-center justify-between gap-3">
+      <header class="h-16 px-4 sm:px-8 shrink-0 flex items-center justify-between gap-3 mac-drag">
         <div class="flex items-center gap-2.5 min-w-0">
-          <button id="btn-mobile-menu" type="button" class="md:hidden pill-btn w-9 h-9 surface-subtle border border-hair flex items-center justify-center text-main">
+          <button id="btn-mobile-menu" type="button" class="mac-no-drag md:hidden pill-btn w-9 h-9 surface-subtle border border-hair flex items-center justify-center text-main">
             <i data-lucide="panel-left" class="w-4 h-4"></i>
           </button>
           <h1 id="current-filter-title" class="font-display font-semibold text-lg sm:text-xl text-main truncate">全部</h1>
           <span id="current-filter-badge" class="hidden text-[11px] font-medium px-2 py-0.5 rounded-full border"></span>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 mac-no-drag">
           <!-- View Switcher -->
           <div class="flex items-center p-1 rounded-full surface-subtle border border-hair">
-            <button id="btn-view-list" type="button" class="pill-btn px-3 py-1 text-xs font-medium flex items-center gap-1.5">
+            <button id="btn-view-list" type="button" class="mac-no-drag pill-btn px-3 py-1 text-xs font-medium flex items-center gap-1.5">
               <i data-lucide="list" class="w-3.5 h-3.5"></i>
               <span>列表</span>
             </button>
-            <button id="btn-view-calendar" type="button" class="pill-btn px-3 py-1 text-xs font-medium flex items-center gap-1.5">
+            <button id="btn-view-calendar" type="button" class="mac-no-drag pill-btn px-3 py-1 text-xs font-medium flex items-center gap-1.5">
               <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
               <span>日历</span>
             </button>
-            <button id="btn-view-timeline" type="button" class="hidden pill-btn px-3 py-1 text-xs font-medium flex items-center gap-1.5">
+            <button id="btn-view-timeline" type="button" class="mac-no-drag hidden pill-btn px-3 py-1 text-xs font-medium flex items-center gap-1.5">
               <i data-lucide="clock" class="w-3.5 h-3.5"></i>
               <span>时刻</span>
             </button>
           </div>
 
           <!-- Compact Search -->
-          <div class="relative hidden sm:block">
+          <div class="relative hidden sm:block mac-no-drag">
             <i data-lucide="search" class="w-3.5 h-3.5 text-dim absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-            <input id="search-input" type="text" placeholder="搜索" class="pl-8 pr-3 py-1.5 text-xs rounded-full surface-subtle border border-hair outline-none focus:border-blue-500/40 text-main w-32 focus:w-44 transition-all" />
+            <input id="search-input" type="text" placeholder="搜索" class="mac-no-drag pl-8 pr-3 py-1.5 text-xs rounded-full surface-subtle border border-hair outline-none focus:border-blue-500/40 text-main w-32 focus:w-44 transition-all" />
           </div>
 
           <!-- Manual Add Button -->
-          <button id="btn-open-task-modal" type="button" title="手动添加" class="pill-btn w-8 h-8 sm:w-9 sm:h-9 text-white flex items-center justify-center shadow-xs shrink-0" style="background: linear-gradient(135deg, #1456f0, #7c3aed);">
+          <button id="btn-open-task-modal" type="button" title="手动添加" class="mac-no-drag pill-btn w-8 h-8 sm:w-9 sm:h-9 text-white flex items-center justify-center shadow-xs shrink-0" style="background: linear-gradient(135deg, #1456f0, #7c3aed);">
             <i data-lucide="plus" class="w-4 h-4"></i>
           </button>
         </div>
