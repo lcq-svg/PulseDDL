@@ -625,7 +625,11 @@
     (function () {
       'use strict';
 
-      const TODAY_STR = '2026-12-06';
+      function getTodayStr() {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      }
+      const TODAY_STR = getTodayStr();
       const STORAGE_KEY = 'pulseddl_state_v1';
 
       const SECTION_META = {
@@ -674,15 +678,16 @@
       };
 
       function getDefaultState() {
+        const now = new Date();
         return {
           activeView: 'list',
           activeSection: 'all',
           activeCategoryId: null,
           searchQuery: '',
           showCompleted: false,
-          calendarYear: 2026,
-          calendarMonth: 11,
-          selectedCalendarDate: TODAY_STR,
+          calendarYear: now.getFullYear(),
+          calendarMonth: now.getMonth(),
+          selectedCalendarDate: getTodayStr(),
           settings: {
             aiProvider: 'deepseek',
             apiKeys: {},
@@ -933,9 +938,316 @@
         setTimeout(() => { if (el.parentNode) el.remove(); }, 4500);
       }
 
-      // ==================== AI PARSER (DeepSeek API + Local Fallback) ====================
+      // ==================== AI PARSER (Multi-Provider LLM + Smart Local Engine) ====================
+      const CN_NUM_MAP = {
+        '零': 0, '〇': 0, '一': 1, '二': 2, '两': 2, '三': 3, '四': 4,
+        '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10
+      };
+
+      function parseCnNumber(str) {
+        if (str == null) return NaN;
+        const s = String(str).trim();
+        if (/^\d+$/.test(s)) return parseInt(s, 10);
+        if (s === '十') return 10;
+        if (s.length === 1 && s in CN_NUM_MAP) return CN_NUM_MAP[s];
+        if (s.startsWith('十') && s.length === 2 && s[1] in CN_NUM_MAP) return 10 + CN_NUM_MAP[s[1]];
+        if (s.endsWith('十') && s.length === 2 && s[0] in CN_NUM_MAP) return CN_NUM_MAP[s[0]] * 10;
+        if (s.length === 3 && s[1] === '十' && s[0] in CN_NUM_MAP && s[2] in CN_NUM_MAP) {
+          return CN_NUM_MAP[s[0]] * 10 + CN_NUM_MAP[s[2]];
+        }
+        return NaN;
+      }
+
+      function getWeekdayCn(dateStr) {
+        const names = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+        return names[parseDate(dateStr).getDay()];
+      }
+
+      function buildUpcomingCalendarRef(todayStr) {
+        const lines = [];
+        const shortNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+        for (let i = 0; i <= 14; i++) {
+          const ds = addDays(todayStr, i);
+          const dow = parseDate(ds).getDay();
+          const tag = i === 0 ? '（今天）' : i === 1 ? '（明天）' : i === 2 ? '（后天）' : '';
+          lines.push(`${ds} ${shortNames[dow]}${tag}`);
+        }
+        return lines.join('，');
+      }
+
+      function extractDateTimeInfo(rawText, todayStr = getTodayStr()) {
+        const text = String(rawText || '');
+        const todayDate = parseDate(todayStr);
+        const curYear = todayDate.getFullYear();
+        const curMonth = todayDate.getMonth() + 1;
+        const curDay = todayDate.getDate();
+        const todayIsoDow = todayDate.getDay() || 7; // Mon=1..Sun=7
+
+        let dueDate = null;
+        let dueTime = '';
+        let dateExprs = [];
+
+        const pad2 = (n) => String(n).padStart(2, '0');
+        const fmt = (y, m, d) => `${y}-${pad2(m)}-${pad2(d)}`;
+        const lastDayOfMonth = (y, m) => new Date(y, m, 0).getDate();
+
+        // 1. Explicit YYYY-MM-DD / YYYY/MM/DD / YYYY.MM.DD / YYYY年M月D日
+        const ymdMatch = text.match(/(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*[日号]?/);
+        if (ymdMatch) {
+          dueDate = fmt(Number(ymdMatch[1]), Number(ymdMatch[2]), Number(ymdMatch[3]));
+          dateExprs.push(ymdMatch[0]);
+        }
+
+        // 2. M月D日 / M月D号 / M/D / M.D
+        if (!dueDate) {
+          const mdMatch = text.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]?/) ||
+            text.match(/(?:^|[^\d.])(\d{1,2})\s*[/.]\s*(\d{1,2})(?=$|[^\d.])/);
+          if (mdMatch) {
+            const m = Number(mdMatch[1]);
+            const d = Number(mdMatch[2]);
+            if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+              let y = curYear;
+              const candidate = fmt(y, m, d);
+              if (diffDaysFromToday(candidate) < -30) y += 1;
+              dueDate = fmt(y, m, d);
+              dateExprs.push(mdMatch[0].trim());
+            }
+          }
+        }
+
+        // 3. Relative month expressions (本月底/月底/下月底/下个月X号/本月X号)
+        if (!dueDate) {
+          const nextMonthDay = text.match(/下个?月\s*(\d{1,2})\s*[日号]/);
+          const curMonthDay = text.match(/(?:这个?月|本月)\s*(\d{1,2})\s*[日号]/);
+          const monthEnd = text.match(/(下个?月|这个?月|本月)?\s*月底/);
+          if (nextMonthDay) {
+            let y = curYear, m = curMonth + 1;
+            if (m > 12) { m = 1; y += 1; }
+            dueDate = fmt(y, m, Math.min(Number(nextMonthDay[1]), lastDayOfMonth(y, m)));
+            dateExprs.push(nextMonthDay[0]);
+          } else if (curMonthDay) {
+            dueDate = fmt(curYear, curMonth, Math.min(Number(curMonthDay[1]), lastDayOfMonth(curYear, curMonth)));
+            dateExprs.push(curMonthDay[0]);
+          } else if (monthEnd) {
+            let y = curYear, m = curMonth;
+            if (monthEnd[1] && monthEnd[1].startsWith('下')) {
+              m += 1;
+              if (m > 12) { m = 1; y += 1; }
+            }
+            dueDate = fmt(y, m, lastDayOfMonth(y, m));
+            dateExprs.push(monthEnd[0]);
+          }
+        }
+
+        // 4. Relative days (今天/明天/后天/大后天/N天后/N周后)
+        if (!dueDate) {
+          const relExact = text.match(/(大后天|后天|后晚|明天|明日|明晚|明早|今天|今日|今晚|今早|今儿)/);
+          const daysAfter = text.match(/(\d+|[一二两三四五六七八九十]{1,3})\s*天(?:之?后|内)/);
+          const weeksAfter = text.match(/(\d+|[一二两三四五六七八九十]{1,2})\s*(?:个?星期|周|个?礼拜)(?:之?后|内)/);
+          if (relExact) {
+            const w = relExact[1];
+            const add = w === '大后天' ? 3 : (w === '后天' || w === '后晚') ? 2 : w.startsWith('明') ? 1 : 0;
+            dueDate = addDays(todayStr, add);
+            dateExprs.push(relExact[0]);
+          } else if (daysAfter) {
+            const n = parseCnNumber(daysAfter[1]);
+            if (!Number.isNaN(n)) {
+              dueDate = addDays(todayStr, n);
+              dateExprs.push(daysAfter[0]);
+            }
+          } else if (weeksAfter) {
+            const n = parseCnNumber(weeksAfter[1]);
+            if (!Number.isNaN(n)) {
+              dueDate = addDays(todayStr, n * 7);
+              dateExprs.push(weeksAfter[0]);
+            }
+          }
+        }
+
+        // 5. Weekdays with accurate calendar math (这周/本周/下周/下下周/周/星期/礼拜 + 一..日/天/末)
+        if (!dueDate) {
+          const weekendMatch = text.match(/(下下|下|这|本)?周末/);
+          const wkMatch = text.match(/(下下|下|这|本)?(?:周|星期|礼拜)([一二三四五六日天])/);
+          if (wkMatch) {
+            const prefix = wkMatch[1] || '';
+            const map = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '日': 7, '天': 7 };
+            const targetDow = map[wkMatch[2]];
+            let offset = targetDow - todayIsoDow;
+            if (prefix === '下') {
+              offset = (7 - todayIsoDow) + targetDow;
+            } else if (prefix === '下下') {
+              offset = (14 - todayIsoDow) + targetDow;
+            } else if (prefix === '这' || prefix === '本') {
+              // Explicitly this week; if already passed, still keep or wrap only if user meant upcoming
+              if (offset < 0) offset += 7;
+            } else {
+              // Bare "周五": if already passed this week, move to next week; if today or later, this week
+              if (offset < 0) offset += 7;
+            }
+            dueDate = addDays(todayStr, offset);
+            dateExprs.push(wkMatch[0]);
+          } else if (weekendMatch) {
+            const prefix = weekendMatch[1] || '';
+            let offset = 7 - todayIsoDow;
+            if (prefix === '下') offset += 7;
+            else if (prefix === '下下') offset += 14;
+            dueDate = addDays(todayStr, offset);
+            dateExprs.push(weekendMatch[0]);
+          }
+        }
+
+        // 6. Bare day of month ("15号", "20日")
+        if (!dueDate) {
+          const dayOnly = text.match(/(?:^|[^\d月])(\d{1,2})\s*[日号]/);
+          if (dayOnly) {
+            const d = Number(dayOnly[1]);
+            if (d >= 1 && d <= 31) {
+              let y = curYear, m = curMonth;
+              if (d < curDay) {
+                m += 1;
+                if (m > 12) { m = 1; y += 1; }
+              }
+              dueDate = fmt(y, m, Math.min(d, lastDayOfMonth(y, m)));
+              dateExprs.push(dayOnly[0].trim());
+            }
+          }
+        }
+
+        // 7. Time extraction (HH:MM or Chinese hours/minutes)
+        const colonTime = text.match(/(凌晨|早上|早|上午|中午|下午|傍晚|晚上|今晚|明晚|明早)?\s*(\d{1,2})\s*[:：]\s*(\d{2})/);
+        if (colonTime) {
+          let h = Number(colonTime[2]);
+          const m = Number(colonTime[3]);
+          const period = colonTime[1] || '';
+          if (/(下午|傍晚|晚上|今晚|明晚)/.test(period) && h < 12) h += 12;
+          if (period === '中午' && h < 11) h += 12;
+          if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+            dueTime = `${pad2(h)}:${pad2(m)}`;
+            dateExprs.push(colonTime[0].trim());
+          }
+        } else {
+          const cnTime = text.match(/(凌晨|早上|早|上午|中午|下午|傍晚|晚上|晚|今晚|明晚|明早)?\s*(\d{1,2}|[零一二两三四五六七八九十]{1,3})\s*[点时]\s*(半|一刻|三刻|\d{1,2}\s*分?|[一二三四五]?十[一二三四五六七八九]?\s*分?|[一二三四五六七八九]\s*分)?/);
+          if (cnTime) {
+            let h = parseCnNumber(cnTime[2]);
+            const period = cnTime[1] || '';
+            const minPart = (cnTime[3] || '').replace(/分$/, '').trim();
+            let m = 0;
+            if (minPart === '半') m = 30;
+            else if (minPart === '一刻') m = 15;
+            else if (minPart === '三刻') m = 45;
+            else if (minPart) {
+              const parsedMin = parseCnNumber(minPart);
+              if (!Number.isNaN(parsedMin) && parsedMin >= 0 && parsedMin <= 59) m = parsedMin;
+            }
+            if (!Number.isNaN(h)) {
+              if (/(下午|傍晚|晚上|晚|今晚|明晚)/.test(period) && h < 12) h += 12;
+              if (period === '中午' && h < 11) h += 12;
+              if (period === '凌晨' && h === 12) h = 0;
+              if (h >= 0 && h <= 23) {
+                dueTime = `${pad2(h)}:${pad2(m)}`;
+                dateExprs.push(cnTime[0].trim());
+              }
+            }
+          }
+        }
+
+        return {
+          hasExplicitDate: Boolean(dueDate),
+          dueDate: dueDate || addDays(todayStr, 2),
+          dueTime,
+          dateExprs
+        };
+      }
+
+      function matchCategoryForText(text) {
+        const lower = text.toLowerCase();
+        // Exact / substring match against user's existing categories first
+        for (const cat of state.categories) {
+          if (cat.name && text.includes(cat.name)) return cat;
+        }
+        if (/实习|简历|面试|投递|大厂|秋招|春招/.test(text)) {
+          return state.categories.find(c => c.name.includes('实习')) || state.categories.find(c => c.section === 'extracurricular');
+        }
+        if (/大创|科研|论文|答辩|竞赛|比赛|项目/.test(text)) {
+          return state.categories.find(c => c.name.includes('科研') || c.name.includes('大创')) || state.categories.find(c => c.section === 'extracurricular');
+        }
+        if (/社团|活动|部会/.test(text)) {
+          return state.categories.find(c => c.name.includes('社团')) || state.categories.find(c => c.section === 'extracurricular');
+        }
+        if (/人工智能|神经网络|机器学习|深度学习|\bai\b/i.test(lower)) {
+          return state.categories.find(c => c.name.includes('人工智能')) || state.categories.find(c => c.section === 'academic');
+        }
+        if (/操作系统|\bos\b|页表|线程|进程/i.test(lower)) {
+          return state.categories.find(c => c.name.includes('操作系统')) || state.categories.find(c => c.section === 'academic');
+        }
+        if (/概率|数理统计|数学|高数|线代|计量|误差|习题|作业|实验|报告|考试|复习|预习|课|小测|quiz/i.test(text)) {
+          return state.categories.find(c => c.section === 'academic');
+        }
+        return state.categories.find(c => c.section === 'other') || state.categories[0];
+      }
+
+      function cleanTaskTitle(raw) {
+        let title = String(raw || '')
+          .replace(/[，,。；;]?\s*提前\s*(\d+|[一二两三四五六七八九十]+)\s*(?:个)?(?:天|小时)(?:开始)?提醒(?:我)?/g, '')
+          .replace(/^(?:请|帮我|麻烦)?(?:我要在|提醒我在|提醒我|帮我记一下|帮我记|记一下|记得|我要|需要|得|别忘了)/, '')
+          .replace(/^(?:在)?(?:\d{4}\s*[-/.年]\s*\d{1,2}\s*[-/.月]\s*\d{1,2}\s*[日号]?|\d{1,2}\s*月\s*\d{1,2}\s*[日号]?|\d{1,2}\s*[/.]\s*\d{1,2}|下个?月\s*\d{1,2}\s*[日号]|(?:这个?月|本月)\s*\d{1,2}\s*[日号]|(?:下个?月|这个?月|本月|下|这|本)?月底|(?:下下|下|这|本)?(?:周|星期|礼拜)[一二三四五六日天]|(?:下下|下|这|本)?周末|大后天|后天|后晚|明天|明日|明晚|明早|今天|今日|今晚|今早|今儿|\d{1,2}\s*[日号]|(?:\d+|[一二两三四五六七八九十]+)\s*(?:天|个?星期|周|个?礼拜)(?:之?后|内))\s*(?:(?:凌晨|早上|早|上午|中午|下午|傍晚|晚上|晚)?\s*(?:\d{1,2}\s*[:：]\s*\d{2}|(?:\d{1,2}|[零一二两三四五六七八九十]{1,3})\s*[点时]\s*(?:半|一刻|三刻|\d{1,2}\s*分?)?))?\s*(?:之前|以前|前|以内|截止|左右|之前要|前要|要)?/, '')
+          .replace(/^(?:然后|另外|还有|以及|同时|顺便|并且|再|还要|也要)\s*/, '')
+          .replace(/[，,。；;、\s]+$/, '')
+          .replace(/^[，,。；;、\s]+/, '')
+          .trim();
+        return title || String(raw || '').trim();
+      }
+
+      function splitCompoundTitle(title) {
+        // Protect existing category names that themselves contain 和/与/及/、
+        const placeholders = [];
+        let work = title;
+        for (const cat of state.categories) {
+          if (cat.name && /[和与及跟、]/.test(cat.name) && work.includes(cat.name)) {
+            const token = `__CAT${placeholders.length}__`;
+            placeholders.push({ token, value: cat.name });
+            work = work.split(cat.name).join(token);
+          }
+        }
+        const restore = (s) => placeholders.reduce((acc, p) => acc.split(p.token).join(p.value), s);
+
+        // Pattern A: [verb] A和B(的)[sharedSuffix]
+        // e.g. "交计量误差和人工智能的作业", "完成高数、线代和概率论作业", "提交A和B的实验报告"
+        const sharedVerbSuffix = work.match(/^(交|提交|上交|完成|写|做|复习|预习|准备|整理|背|看|打印|核对|修改|检查)?(.+?)(?:的)?(作业|实验报告|实验|报告|论文|PPT|ppt|讲义|笔记|复习题|习题|题目|考试|测验|小测|项目|任务|材料|表格|简历|课程|书|复习|预习|答辩|汇报|总结)$/);
+        if (sharedVerbSuffix) {
+          const verb = sharedVerbSuffix[1] || '';
+          const body = sharedVerbSuffix[2].trim();
+          const suffix = sharedVerbSuffix[3];
+          const parts = body.split(/\s*(?:、|以及|还有|和|与|跟|及)\s*/).map(s => s.replace(/的$/, '').trim()).filter(Boolean);
+          if (parts.length >= 2) {
+            return parts.map(p => restore(`${verb}${p}${suffix}`));
+          }
+        }
+
+        // Pattern B: [verb] A和B (no shared suffix, e.g. "复习操作系统和计算机网络", "交计量误差作业和人工智能论文")
+        const verbPrefixMatch = work.match(/^(交|提交|上交|完成|写|做|复习|预习|准备|整理|背|看|买|取|发|联系)(.+)$/);
+        if (verbPrefixMatch) {
+          const verb = verbPrefixMatch[1];
+          const rest = verbPrefixMatch[2].trim();
+          const parts = rest.split(/\s*(?:、|以及|还有|和|与|跟)\s*/).map(s => s.trim()).filter(Boolean);
+          if (parts.length >= 2 && parts.every(p => p.length >= 2)) {
+            const verbRegex = /^(交|提交|上交|完成|写|做|复习|预习|准备|整理|背|看|买|取|发|联系)/;
+            return parts.map((p, idx) => restore(idx === 0 || verbRegex.test(p) ? (idx === 0 ? `${verb}${p}` : p) : `${verb}${p}`));
+          }
+        }
+
+        // Pattern C: Bare list "A和B" where both sides look like separate tasks (>= 3 chars each)
+        const bareParts = work.split(/\s*(?:、|以及|还有|和)\s*/).map(s => s.trim()).filter(Boolean);
+        if (bareParts.length >= 2 && bareParts.every(p => p.length >= 3)) {
+          return bareParts.map(restore);
+        }
+
+        return [restore(work)];
+      }
+
       function localParseInput(rawText) {
         const text = rawText.trim();
+        const todayStr = getTodayStr();
         const isCatIntent = /(?:创建|新建|新增|加一个).*(?:类别|分类|大类|课程)|(?:课内|课外|其他).*(?:新建|创建|添加).*(?:类别|分类|课)/.test(text) && !/(?:作业|报告|提交|完成|考试|复习|PPT|投递|买|取|交)/.test(text);
 
         if (isCatIntent) {
@@ -958,102 +1270,75 @@
           return { action: 'create_category', name: name.slice(0, 14), section };
         }
 
-        let dueDate = addDays(TODAY_STR, 2);
-        let dueTime = '';
-
-        const mdMatch = text.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]?/);
-        if (mdMatch) {
-          const m = Number(mdMatch[1]);
-          const d = Number(mdMatch[2]);
-          const y = m < 12 ? 2027 : 2026;
-          dueDate = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        } else if (/今天|今晚|今日/.test(text)) {
-          dueDate = TODAY_STR;
-        } else if (/明天|明晚/.test(text)) {
-          dueDate = addDays(TODAY_STR, 1);
-        } else if (/后天/.test(text)) {
-          dueDate = addDays(TODAY_STR, 2);
-        } else if (/大后天/.test(text)) {
-          dueDate = addDays(TODAY_STR, 3);
-        } else {
-          const daysAfter = text.match(/(\d+)\s*天后/);
-          if (daysAfter) {
-            dueDate = addDays(TODAY_STR, Number(daysAfter[1]));
-          } else {
-            const wkMatch = text.match(/(这周|本周|下周|周|星期)([一二三四五六日天])/);
-            if (wkMatch) {
-              const map = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '日': 7, '天': 7 };
-              let offset = map[wkMatch[2]];
-              if (wkMatch[1] === '下周') offset += 7;
-              dueDate = addDays(TODAY_STR, offset);
-            }
-          }
-        }
-
-        const timeMatch = text.match(/(\d{1,2}):(\d{2})/);
-        if (timeMatch) {
-          dueTime = `${String(Number(timeMatch[1])).padStart(2, '0')}:${timeMatch[2]}`;
-        } else {
-          const cnTime = text.match(/(上午|早上|下午|晚上)?\s*(\d{1,2})\s*点(半)?/);
-          if (cnTime) {
-            let h = Number(cnTime[2]);
-            if ((cnTime[1] === '下午' || cnTime[1] === '晚上') && h < 12) h += 12;
-            dueTime = `${String(h).padStart(2, '0')}:${cnTime[3] ? '30' : '00'}`;
-          }
-        }
-
-        let leadHours = state.settings.defaultLeadHours;
+        // Global reminder lead hours & global date fallback
+        let globalLeadHours = state.settings.defaultLeadHours;
         const leadDayMatch = text.match(/提前\s*(\d+|[一二两三四五六七])\s*天/);
         const leadHrMatch = text.match(/提前\s*(\d+|[一二两三四五六七])\s*小时/);
-        const cnNum = { '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7 };
-        if (leadDayMatch) leadHours = (cnNum[leadDayMatch[1]] || Number(leadDayMatch[1]) || 1) * 24;
-        else if (leadHrMatch) leadHours = cnNum[leadHrMatch[1]] || Number(leadHrMatch[1]) || 6;
+        if (leadDayMatch) globalLeadHours = (parseCnNumber(leadDayMatch[1]) || 1) * 24;
+        else if (leadHrMatch) globalLeadHours = parseCnNumber(leadHrMatch[1]) || 6;
 
-        let matchedCat = null;
-        for (const cat of state.categories) {
-          if (text.includes(cat.name)) { matchedCat = cat; break; }
-        }
-        if (!matchedCat) {
-          if (/实习|简历|面试|投递|大厂/.test(text)) {
-            matchedCat = state.categories.find(c => c.name.includes('实习')) || state.categories.find(c => c.section === 'extracurricular');
-          } else if (/大创|科研|论文|答辩|竞赛|比赛/.test(text)) {
-            matchedCat = state.categories.find(c => c.name.includes('科研') || c.name.includes('大创')) || state.categories.find(c => c.section === 'extracurricular');
-          } else if (/社团|活动|部会/.test(text)) {
-            matchedCat = state.categories.find(c => c.name.includes('社团')) || state.categories.find(c => c.section === 'extracurricular');
-          } else if (/人工智能|神经网络|机器学习|深度学习|AI|ai/.test(text)) {
-            matchedCat = state.categories.find(c => c.name.includes('人工智能')) || state.categories.find(c => c.section === 'academic');
-          } else if (/操作系统|OS|页表|线程/.test(text)) {
-            matchedCat = state.categories.find(c => c.name.includes('操作系统')) || state.categories.find(c => c.section === 'academic');
-          } else if (/概率|数学|习题|作业|实验|考试|复习|课/.test(text)) {
-            matchedCat = state.categories.find(c => c.section === 'academic');
-          } else {
-            matchedCat = state.categories.find(c => c.section === 'other') || state.categories[0];
+        const globalDt = extractDateTimeInfo(text, todayStr);
+
+        // Split into clauses by strong punctuation or comma before another time/verb
+        const rawClauses = text
+          .replace(/[；;。\n]+/g, '\n')
+          .replace(/[，,]\s*(?=(?:然后|另外|还有|同时|顺便|并且|下下|下周|这周|本周|周[一二三四五六日天]|星期|礼拜|今天|明天|后天|大后天|\d{1,2}\s*月|\d{1,2}\s*[日号]|交|提交|完成|复习|写|做|准备|买|取))/g, '\n')
+          .split('\n')
+          .map(s => s.trim())
+          .filter(Boolean);
+
+        const actions = [];
+        for (const clause of rawClauses) {
+          // Skip pure reminder-instruction clause (e.g. "提前一天提醒我")
+          if (/^提前\s*(\d+|[一二两三四五六七])\s*(?:个)?(?:天|小时)(?:开始)?提醒(?:我)?$/.test(clause)) continue;
+
+          const clauseDt = extractDateTimeInfo(clause, todayStr);
+          const dueDate = clauseDt.hasExplicitDate ? clauseDt.dueDate : globalDt.dueDate;
+          const dueTime = clauseDt.dueTime || (clauseDt.hasExplicitDate ? '' : globalDt.dueTime);
+
+          let leadHours = globalLeadHours;
+          const cLeadDay = clause.match(/提前\s*(\d+|[一二两三四五六七])\s*天/);
+          const cLeadHr = clause.match(/提前\s*(\d+|[一二两三四五六七])\s*小时/);
+          if (cLeadDay) leadHours = (parseCnNumber(cLeadDay[1]) || 1) * 24;
+          else if (cLeadHr) leadHours = parseCnNumber(cLeadHr[1]) || 6;
+
+          const cleanedTitle = cleanTaskTitle(clause);
+          const subTitles = splitCompoundTitle(cleanedTitle);
+
+          for (const subTitle of subTitles) {
+            const matchedCat = matchCategoryForText(subTitle) || matchCategoryForText(clause);
+            const section = matchedCat ? matchedCat.section : 'other';
+            const diff = diffDaysFromToday(dueDate);
+            const priority = diff <= 2 ? 'high' : diff <= 5 ? 'medium' : 'low';
+            actions.push({
+              action: 'create_task',
+              title: subTitle,
+              section,
+              categoryId: matchedCat ? matchedCat.id : '',
+              dueDate,
+              dueTime,
+              priority,
+              reminderLeadHours: leadHours
+            });
           }
         }
 
-        const section = matchedCat ? matchedCat.section : 'other';
-        const diff = diffDaysFromToday(dueDate);
-        const priority = diff <= 2 ? 'high' : diff <= 5 ? 'medium' : 'low';
+        if (actions.length === 0) {
+          const matchedCat = matchCategoryForText(text);
+          const diff = diffDaysFromToday(globalDt.dueDate);
+          return {
+            action: 'create_task',
+            title: cleanTaskTitle(text),
+            section: matchedCat ? matchedCat.section : 'other',
+            categoryId: matchedCat ? matchedCat.id : '',
+            dueDate: globalDt.dueDate,
+            dueTime: globalDt.dueTime,
+            priority: diff <= 2 ? 'high' : diff <= 5 ? 'medium' : 'low',
+            reminderLeadHours: globalLeadHours
+          };
+        }
 
-        let title = text
-          .replace(/[，,]?\s*提前\s*(\d+|[一二两三四五六七])\s*(天|小时)(开始)?提醒(我)?/g, '')
-          .replace(/^(我要在|提醒我在|提醒我|帮我记一下|记得|我要)/, '')
-          .replace(/^(这周|本周|下周|周|星期)[一二三四五六日天](之前|前)?(要)?/, '')
-          .replace(/^(\d{1,2}\s*月\s*\d{1,2}\s*[日号]?)(之前|前)?(要)?/, '')
-          .replace(/^(今天|明天|后天|大后天)(之前|前)?(要)?/, '')
-          .trim();
-        if (!title) title = text;
-
-        return {
-          action: 'create_task',
-          title,
-          section,
-          categoryId: matchedCat ? matchedCat.id : '',
-          dueDate,
-          dueTime,
-          priority,
-          reminderLeadHours: leadHours
-        };
+        return actions.length === 1 ? actions[0] : { actions };
       }
 
       async function processWithAI(rawText) {
@@ -1074,13 +1359,25 @@
         let result = null;
         if (apiKey) {
           try {
+            const todayStr = getTodayStr();
             const catListText = state.categories.map(c => `- id:${c.id}, name:${c.name}, section:${c.section}`).join('\n');
-            const systemPrompt = `你是任务与DDL解析器。今天是 ${TODAY_STR}（星期日）。
+            const calendarRef = buildUpcomingCalendarRef(todayStr);
+            const systemPrompt = `你是精准的任务与DDL解析器。
+当前真实日期：${todayStr}（${getWeekdayCn(todayStr)}）。
+未来14天日期对照表（请严格对照，切勿算错星期）：
+${calendarRef}
+
 已有类别：
 ${catListText}
-严格返回纯JSON：
-1) 新建类别：{"action":"create_category","name":"类别名","section":"academic|extracurricular|other"}
-2) 新建任务：{"action":"create_task","title":"精炼标题","section":"academic|extracurricular|other","categoryId":"匹配到的类别id或空","dueDate":"YYYY-MM-DD","dueTime":"HH:MM或空","priority":"high|medium|low","reminderLeadHours":24}`;
+
+核心规则：
+1. 【多任务拆分】如果一句话包含多个独立的事项/科目/作业（例如“周五之前交计量误差和人工智能的作业”、“明天交高数，周五交大物”），必须拆分为多条独立任务，放到 actions 数组中，并为每条任务单独匹配最合适的 categoryId。
+2. 【精准时间】严格根据上方日期对照表计算“本周/这周/下周/周五/明天/X月X日”等日期；“周五之前”的 dueDate 设为对应周五日期；若提到具体时刻（如“晚上8点半”），转为24小时制 HH:MM（如 20:30），否则 dueTime 为空字符串。
+3. 严格返回纯JSON（不要 markdown 代码块），格式如下：
+{"actions":[
+  {"action":"create_category","name":"类别名","section":"academic|extracurricular|other"},
+  {"action":"create_task","title":"精炼标题","section":"academic|extracurricular|other","categoryId":"匹配到的类别id或空","dueDate":"YYYY-MM-DD","dueTime":"HH:MM或空","priority":"high|medium|low","reminderLeadHours":24}
+]}`;
 
             let resp;
             if (providerCfg.format === 'anthropic') {
@@ -1094,7 +1391,7 @@ ${catListText}
                 },
                 body: JSON.stringify({
                   model,
-                  max_tokens: 512,
+                  max_tokens: 1024,
                   system: systemPrompt,
                   messages: [{ role: 'user', content: text }]
                 })
@@ -1130,7 +1427,7 @@ ${catListText}
         }
 
         if (!result) {
-          await new Promise(r => setTimeout(r, 200));
+          await new Promise(r => setTimeout(r, 180));
           result = localParseInput(text);
         }
 
@@ -1143,49 +1440,82 @@ ${catListText}
       }
 
       function applyAIResult(res) {
-        if (res.action === 'create_category') {
-          const palette = ['#1456f0', '#7c3aed', '#ea5ec1', '#0ea5e9', '#10b981', '#f59e0b'];
-          const newCat = {
-            id: 'cat-' + Date.now(),
-            name: res.name || '新类别',
-            section: SECTION_META[res.section] ? res.section : 'academic',
-            color: palette[state.categories.length % palette.length]
+        const items = Array.isArray(res)
+          ? res
+          : (res && Array.isArray(res.actions) ? res.actions : (res ? [res] : []));
+        if (items.length === 0) return;
+
+        const createdTaskIds = [];
+        const createdCategoryIds = [];
+        const createdTasks = [];
+        const createdCategories = [];
+        const baseTs = Date.now();
+        const todayStr = getTodayStr();
+
+        items.forEach((item, idx) => {
+          if (!item || typeof item !== 'object') return;
+          if (item.action === 'create_category') {
+            const palette = ['#1456f0', '#7c3aed', '#ea5ec1', '#0ea5e9', '#10b981', '#f59e0b'];
+            const newCat = {
+              id: `cat-${baseTs}-${idx}`,
+              name: item.name || '新类别',
+              section: SECTION_META[item.section] ? item.section : 'academic',
+              color: palette[state.categories.length % palette.length]
+            };
+            state.categories.push(newCat);
+            state.activeSection = newCat.section;
+            state.activeCategoryId = newCat.id;
+            createdCategoryIds.push(newCat.id);
+            createdCategories.push(newCat);
+            return;
+          }
+
+          const validSection = SECTION_META[item.section] ? item.section : 'other';
+          let cat = state.categories.find(c => c.id === item.categoryId);
+          if (!cat) cat = state.categories.find(c => c.section === validSection) || state.categories[0];
+
+          const newTask = {
+            id: `t-${baseTs}-${idx}`,
+            title: item.title || '未命名事项',
+            section: cat ? cat.section : validSection,
+            categoryId: cat ? cat.id : '',
+            dueDate: /^\d{4}-\d{2}-\d{2}$/.test(item.dueDate) ? item.dueDate : addDays(todayStr, 2),
+            dueTime: item.dueTime || '',
+            notes: '',
+            completed: false,
+            priority: ['high', 'medium', 'low'].includes(item.priority) ? item.priority : 'medium',
+            reminderLeadHours: Number(item.reminderLeadHours) || state.settings.defaultLeadHours,
+            reminderIntervalHours: state.settings.defaultIntervalHours,
+            createdAt: new Date().toISOString()
           };
-          state.categories.push(newCat);
-          state.activeSection = newCat.section;
-          state.activeCategoryId = newCat.id;
-          lastUndoAction = { type: 'category', id: newCat.id };
-          saveState();
-          renderAll();
-          showAIFeedback(`已新建类别：${SECTION_META[newCat.section].label} · ${newCat.name}`);
-          return;
+          state.tasks.unshift(newTask);
+          createdTaskIds.push(newTask.id);
+          createdTasks.push(newTask);
+        });
+
+        if (createdTaskIds.length === 1 && createdCategoryIds.length === 0) {
+          lastUndoAction = { type: 'task', id: createdTaskIds[0] };
+        } else if (createdCategoryIds.length === 1 && createdTaskIds.length === 0) {
+          lastUndoAction = { type: 'category', id: createdCategoryIds[0] };
+        } else {
+          lastUndoAction = { type: 'batch', taskIds: createdTaskIds, categoryIds: createdCategoryIds };
         }
 
-        const validSection = SECTION_META[res.section] ? res.section : 'other';
-        let cat = state.categories.find(c => c.id === res.categoryId);
-        if (!cat) cat = state.categories.find(c => c.section === validSection) || state.categories[0];
-
-        const newTask = {
-          id: 't-' + Date.now(),
-          title: res.title || '未命名事项',
-          section: cat ? cat.section : validSection,
-          categoryId: cat ? cat.id : '',
-          dueDate: /^\d{4}-\d{2}-\d{2}$/.test(res.dueDate) ? res.dueDate : addDays(TODAY_STR, 2),
-          dueTime: res.dueTime || '',
-          notes: '',
-          completed: false,
-          priority: ['high', 'medium', 'low'].includes(res.priority) ? res.priority : 'medium',
-          reminderLeadHours: Number(res.reminderLeadHours) || state.settings.defaultLeadHours,
-          reminderIntervalHours: state.settings.defaultIntervalHours,
-          createdAt: new Date().toISOString()
-        };
-        state.tasks.unshift(newTask);
-        lastUndoAction = { type: 'task', id: newTask.id };
         saveState();
         renderAll();
 
-        const catLabel = cat ? ` · ${cat.name}` : '';
-        showAIFeedback(`已归入 ${SECTION_META[newTask.section].label}${catLabel} · ${newTask.dueDate}`);
+        if (createdTasks.length > 1) {
+          const preview = createdTasks.map(t => `${t.title}（${t.dueDate}${t.dueTime ? ' ' + t.dueTime : ''}）`).join(' / ');
+          showAIFeedback(`已智能拆分为 ${createdTasks.length} 项任务：${preview}`);
+        } else if (createdTasks.length === 1) {
+          const t = createdTasks[0];
+          const cat = state.categories.find(c => c.id === t.categoryId);
+          const catLabel = cat ? ` · ${cat.name}` : '';
+          showAIFeedback(`已归入 ${SECTION_META[t.section].label}${catLabel} · ${t.dueDate}${t.dueTime ? ' ' + t.dueTime : ''}`);
+        } else if (createdCategories.length >= 1) {
+          const c = createdCategories[0];
+          showAIFeedback(`已新建类别：${SECTION_META[c.section].label} · ${c.name}`);
+        }
       }
 
       function showAIFeedback(msg) {
@@ -1829,10 +2159,21 @@ ${catListText}
         });
         document.getElementById('btn-ai-undo').addEventListener('click', () => {
           if (!lastUndoAction) return;
-          if (lastUndoAction.type === 'task') state.tasks = state.tasks.filter(t => t.id !== lastUndoAction.id);
-          else if (lastUndoAction.type === 'category') {
+          if (lastUndoAction.type === 'task') {
+            state.tasks = state.tasks.filter(t => t.id !== lastUndoAction.id);
+          } else if (lastUndoAction.type === 'category') {
             state.categories = state.categories.filter(c => c.id !== lastUndoAction.id);
             if (state.activeCategoryId === lastUndoAction.id) state.activeCategoryId = null;
+          } else if (lastUndoAction.type === 'batch') {
+            if (lastUndoAction.taskIds?.length) {
+              const delTasks = new Set(lastUndoAction.taskIds);
+              state.tasks = state.tasks.filter(t => !delTasks.has(t.id));
+            }
+            if (lastUndoAction.categoryIds?.length) {
+              const delCats = new Set(lastUndoAction.categoryIds);
+              state.categories = state.categories.filter(c => !delCats.has(c.id));
+              if (delCats.has(state.activeCategoryId)) state.activeCategoryId = null;
+            }
           }
           lastUndoAction = null;
           document.getElementById('ai-feedback').classList.add('hidden');
@@ -1865,9 +2206,10 @@ ${catListText}
           lucide.createIcons();
         });
         document.getElementById('btn-cal-today').addEventListener('click', () => {
-          state.calendarYear = 2026;
-          state.calendarMonth = 11;
-          state.selectedCalendarDate = TODAY_STR;
+          const now = new Date();
+          state.calendarYear = now.getFullYear();
+          state.calendarMonth = now.getMonth();
+          state.selectedCalendarDate = getTodayStr();
           renderCalendarView();
           lucide.createIcons();
         });
