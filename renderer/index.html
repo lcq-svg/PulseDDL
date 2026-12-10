@@ -242,6 +242,11 @@
         </button>
 
         <div id="sidebar-sections" class="space-y-4"></div>
+
+        <button id="btn-open-section-modal" type="button" class="w-full px-3 py-1.5 rounded-xl text-left text-xs font-medium text-dim hover:text-main hover:bg-slate-500/5 flex items-center gap-2 transition-colors">
+          <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
+          <span>新建栏目</span>
+        </button>
       </nav>
 
       <!-- Bottom Single Settings Entry -->
@@ -401,12 +406,8 @@
         </div>
         <div class="grid grid-cols-2 gap-2.5">
           <div>
-            <label class="block text-[11px] text-dim mb-1">板块</label>
-            <select id="task-section-select" class="w-full px-3 py-2 rounded-xl surface-subtle border border-hair text-xs text-main outline-none">
-              <option value="academic">课内</option>
-              <option value="extracurricular">课外</option>
-              <option value="other">其他</option>
-            </select>
+            <label class="block text-[11px] text-dim mb-1">栏目</label>
+            <select id="task-section-select" class="w-full px-3 py-2 rounded-xl surface-subtle border border-hair text-xs text-main outline-none"></select>
           </div>
           <div>
             <label class="block text-[11px] text-dim mb-1">类别</label>
@@ -466,24 +467,25 @@
     </div>
   </div>
 
-  <!-- MODAL: Create Category -->
+  <!-- MODAL: Create Category / Custom Section -->
   <div id="modal-category" class="hidden fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="glass-card rounded-[22px] w-full max-w-sm p-5 shadow-2xl fade-up" style="background: var(--bg-surface-solid);">
-      <div class="flex items-center justify-between mb-4">
-        <h3 class="font-display text-base font-semibold text-main">新建类别</h3>
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="modal-cat-title" class="font-display text-base font-semibold text-main">新建类别</h3>
         <button id="btn-close-cat-modal" type="button" class="p-1.5 rounded-full surface-subtle text-sub hover:text-main">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
+      <div class="flex items-center p-1 rounded-full surface-subtle border border-hair mb-3.5">
+        <button id="tab-create-cat" type="button" class="flex-1 pill-btn py-1 text-xs font-medium bg-white dark:bg-slate-800 text-main shadow-xs">子类别</button>
+        <button id="tab-create-sec" type="button" class="flex-1 pill-btn py-1 text-xs font-medium text-sub hover:text-main">主栏目（与校内并列）</button>
+      </div>
       <form id="form-category" class="space-y-3.5">
+        <input id="cat-create-mode" type="hidden" value="category" />
         <input id="cat-name-input" type="text" required placeholder="类别名称（如：人工智能）" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle border border-hair text-sm text-main outline-none focus:border-blue-500" />
-        <div>
-          <label class="block text-[11px] text-dim mb-1">归属板块</label>
-          <select id="cat-section-select" class="w-full px-3 py-2 rounded-xl surface-subtle border border-hair text-xs text-main outline-none">
-            <option value="academic">课内</option>
-            <option value="extracurricular">课外</option>
-            <option value="other">其他</option>
-          </select>
+        <div id="cat-section-wrap">
+          <label class="block text-[11px] text-dim mb-1">归属栏目</label>
+          <select id="cat-section-select" class="w-full px-3 py-2 rounded-xl surface-subtle border border-hair text-xs text-main outline-none"></select>
         </div>
         <div id="cat-color-picker" class="flex items-center gap-2.5 pt-1">
           <button type="button" class="cat-color-opt w-6 h-6 rounded-full ring-2 ring-offset-2 ring-blue-500" data-color="#1456f0" style="background:#1456f0;"></button>
@@ -632,11 +634,28 @@
       const TODAY_STR = getTodayStr();
       const STORAGE_KEY = 'pulseddl_state_v1';
 
-      const SECTION_META = {
-        academic: { label: '课内', icon: 'book-open', accent: '#1456f0', softBg: 'rgba(20, 86, 240, 0.1)' },
-        extracurricular: { label: '课外', icon: 'compass', accent: '#ea5ec1', softBg: 'rgba(234, 94, 193, 0.1)' },
-        other: { label: '其他', icon: 'sparkles', accent: '#64748b', softBg: 'rgba(100, 116, 139, 0.12)' }
-      };
+      const DEFAULT_SECTIONS = [
+        { id: 'campus', label: '校内', icon: 'graduation-cap', accent: '#1456f0', softBg: 'rgba(20, 86, 240, 0.1)', locked: true },
+        { id: 'other', label: '其他', icon: 'sparkles', accent: '#64748b', softBg: 'rgba(100, 116, 139, 0.12)', locked: false }
+      ];
+
+      function hexToSoftBg(hex) {
+        const clean = String(hex || '').replace('#', '');
+        if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+          const r = parseInt(clean.slice(0, 2), 16);
+          const g = parseInt(clean.slice(2, 4), 16);
+          const b = parseInt(clean.slice(4, 6), 16);
+          return `rgba(${r}, ${g}, ${b}, 0.12)`;
+        }
+        return 'rgba(20, 86, 240, 0.1)';
+      }
+
+      function getSectionMeta(secId) {
+        const list = (typeof state !== 'undefined' && state && Array.isArray(state.sections) && state.sections.length)
+          ? state.sections
+          : DEFAULT_SECTIONS;
+        return list.find(s => s.id === secId) || list[list.length - 1] || DEFAULT_SECTIONS[0];
+      }
 
       const AI_PROVIDERS = {
         deepseek: {
@@ -701,20 +720,21 @@
             darkMode: false,
             motionEnabled: true
           },
+          sections: DEFAULT_SECTIONS.map(s => ({ ...s })),
           categories: [
-            { id: 'cat-ai', name: '人工智能', section: 'academic', color: '#1456f0' },
-            { id: 'cat-os', name: '操作系统', section: 'academic', color: '#7c3aed' },
-            { id: 'cat-stat', name: '概率与数理统计', section: 'academic', color: '#0ea5e9' },
-            { id: 'cat-research', name: '大创科研', section: 'extracurricular', color: '#ea5ec1' },
-            { id: 'cat-intern', name: '实习准备', section: 'extracurricular', color: '#f59e0b' },
-            { id: 'cat-club', name: '社团活动', section: 'extracurricular', color: '#10b981' },
+            { id: 'cat-ai', name: '人工智能', section: 'campus', color: '#1456f0' },
+            { id: 'cat-os', name: '操作系统', section: 'campus', color: '#7c3aed' },
+            { id: 'cat-stat', name: '概率与数理统计', section: 'campus', color: '#0ea5e9' },
+            { id: 'cat-research', name: '大创科研', section: 'campus', color: '#ea5ec1' },
+            { id: 'cat-club', name: '社团活动', section: 'campus', color: '#10b981' },
+            { id: 'cat-intern', name: '实习准备', section: 'other', color: '#f59e0b' },
             { id: 'cat-life', name: '生活琐事', section: 'other', color: '#64748b' }
           ],
           tasks: [
             {
               id: 't-1',
               title: '提交人工智能 Lab 3：Transformer 注意力机制实验报告',
-              section: 'academic',
+              section: 'campus',
               categoryId: 'cat-ai',
               dueDate: '2026-12-08',
               dueTime: '23:59',
@@ -728,7 +748,7 @@
             {
               id: 't-2',
               title: '大创项目中期检查 PPT 初稿定稿',
-              section: 'extracurricular',
+              section: 'campus',
               categoryId: 'cat-research',
               dueDate: '2026-12-09',
               dueTime: '18:00',
@@ -742,8 +762,8 @@
             {
               id: 't-3',
               title: '预约校园体检并打印四六级准考证',
-              section: 'other',
-              categoryId: 'cat-life',
+              section: 'campus',
+              categoryId: 'cat-club',
               dueDate: '2026-12-07',
               dueTime: '',
               notes: '',
@@ -756,7 +776,7 @@
             {
               id: 't-4',
               title: '操作系统大作业：虚拟内存页表置换模拟',
-              section: 'academic',
+              section: 'campus',
               categoryId: 'cat-os',
               dueDate: '2026-12-12',
               dueTime: '23:59',
@@ -770,7 +790,7 @@
             {
               id: 't-5',
               title: '更新 2027 暑期实习简历并投递首批岗位',
-              section: 'extracurricular',
+              section: 'other',
               categoryId: 'cat-intern',
               dueDate: '2026-12-15',
               dueTime: '',
@@ -784,7 +804,7 @@
             {
               id: 't-6',
               title: '概率论第七章参数估计习题整理',
-              section: 'academic',
+              section: 'campus',
               categoryId: 'cat-stat',
               dueDate: '2026-12-10',
               dueTime: '',
@@ -807,6 +827,17 @@
       let voiceBaseText = '';
       let voiceFinalBuffer = '';
 
+      function normalizeSection(sec, sectionsList) {
+        const list = Array.isArray(sectionsList) && sectionsList.length
+          ? sectionsList
+          : ((typeof state !== 'undefined' && state && Array.isArray(state.sections) && state.sections.length) ? state.sections : DEFAULT_SECTIONS);
+        if (sec === 'academic' || sec === 'extracurricular' || sec === 'campus') return 'campus';
+        if (list.some(s => s.id === sec)) return sec;
+        const byLabel = list.find(s => s.label === sec);
+        if (byLabel) return byLabel.id;
+        return list.some(s => s.id === 'other') ? 'other' : list[0].id;
+      }
+
       function loadState() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
@@ -823,7 +854,36 @@
             if (mergedSettings.deepseekApiKey && !mergedSettings.apiKeys.deepseek) {
               mergedSettings.apiKeys.deepseek = mergedSettings.deepseekApiKey;
             }
-            return { ...def, ...parsed, settings: mergedSettings };
+            let migratedSections = Array.isArray(parsed.sections) && parsed.sections.length
+              ? parsed.sections.map(s => ({
+                  id: s.id,
+                  label: s.label || '栏目',
+                  icon: s.icon || (s.id === 'campus' ? 'graduation-cap' : s.id === 'other' ? 'sparkles' : 'folder'),
+                  accent: s.accent || '#1456f0',
+                  softBg: s.softBg || hexToSoftBg(s.accent || '#1456f0'),
+                  locked: s.id === 'campus'
+                }))
+              : def.sections.map(s => ({ ...s }));
+            if (!migratedSections.some(s => s.id === 'campus')) {
+              migratedSections.unshift({ ...DEFAULT_SECTIONS[0] });
+            }
+            const migratedCategories = (parsed.categories || def.categories).map(c => ({
+              ...c,
+              section: normalizeSection(c.section, migratedSections)
+            }));
+            const migratedTasks = (parsed.tasks || def.tasks).map(t => ({
+              ...t,
+              section: normalizeSection(t.section, migratedSections)
+            }));
+            return {
+              ...def,
+              ...parsed,
+              sections: migratedSections,
+              activeSection: parsed.activeSection === 'all' ? 'all' : normalizeSection(parsed.activeSection || 'all', migratedSections),
+              categories: migratedCategories,
+              tasks: migratedTasks,
+              settings: mergedSettings
+            };
           }
         } catch (e) {}
         return getDefaultState();
@@ -1159,31 +1219,71 @@
         };
       }
 
-      function matchCategoryForText(text) {
+      function inferCategoryForTask(subTitle, fullClause = '') {
+        const text = String(subTitle || '');
         const lower = text.toLowerCase();
-        // Exact / substring match against user's existing categories first
+
+        // 1. Exact / substring match against user's existing categories first
         for (const cat of state.categories) {
-          if (cat.name && text.includes(cat.name)) return cat;
+          if (cat.name && text.includes(cat.name)) {
+            return { category: cat, categoryName: '', section: normalizeSection(cat.section) };
+          }
         }
+
+        // 1b. Exact / substring match against user's custom top-level sections (e.g. 考研 / 实习 / 创业)
+        for (const sec of (state.sections || DEFAULT_SECTIONS)) {
+          if (sec.id !== 'campus' && sec.id !== 'other' && sec.label && text.includes(sec.label)) {
+            const existingCat = state.categories.find(c => c.section === sec.id);
+            return { category: existingCat || null, categoryName: '', section: sec.id };
+          }
+        }
+
+        // 2. Try extracting a new course/subject name from school-related tasks -> auto-create under 校内 (campus)
+        const subjectMatch = text.match(/^(?:交|提交|上交|完成|写|做|复习|预习|准备|整理|背|看|打印|核对|修改|检查)?(.+?)(?:的)?(?:课程作业|大作业|小作业|作业|实验报告|课程报告|实验|报告|论文|PPT|ppt|讲义|笔记|复习题|习题|题目|期中考试|期末考试|考试|测验|小测|答辩|汇报|复习|预习|课程|课)$/);
+        if (subjectMatch) {
+          const candidate = subjectMatch[1]
+            .replace(/^(?:一下|这个|那个|我的|一份|一次|第[一二三四五六七八九十\d]+[章讲节次周]|本周|这周|下周|期末|期中|平时|老师留的|老师布置的)+/, '')
+            .replace(/(?:的|课|课程|第[一二三四五六七八九十\d]+[章讲节次周])$/, '')
+            .trim();
+          const stopWords = new Set(['一下', '这个', '那个', '我的', '所有', '全部', '今天', '明天', '后天', '本周', '这周', '下周', '期末', '期中', '老师', '学校', '大学', '班级', '小组', '个人', '英语', '语文']);
+          if (candidate.length >= 2 && candidate.length <= 12 && !stopWords.has(candidate) && !/^\d+$/.test(candidate)) {
+            // Check if a category with this candidate already exists
+            const existing = state.categories.find(c => c.name === candidate || c.name.includes(candidate));
+            if (existing) {
+              return { category: existing, categoryName: '', section: normalizeSection(existing.section) };
+            }
+            return { category: null, categoryName: candidate, section: 'campus' };
+          }
+        }
+
+        // 3. Keyword-based matching for known campus / other items
         if (/实习|简历|面试|投递|大厂|秋招|春招/.test(text)) {
-          return state.categories.find(c => c.name.includes('实习')) || state.categories.find(c => c.section === 'extracurricular');
+          const cat = state.categories.find(c => c.name.includes('实习')) || state.categories.find(c => c.section === 'other');
+          return { category: cat || null, categoryName: cat ? '' : '实习准备', section: 'other' };
         }
-        if (/大创|科研|论文|答辩|竞赛|比赛|项目/.test(text)) {
-          return state.categories.find(c => c.name.includes('科研') || c.name.includes('大创')) || state.categories.find(c => c.section === 'extracurricular');
+        if (/大创|科研|论文|答辩|竞赛|比赛|奖学金|保研|考研/.test(text)) {
+          const cat = state.categories.find(c => c.name.includes('科研') || c.name.includes('大创')) || state.categories.find(c => c.section === 'campus');
+          return { category: cat || null, categoryName: cat ? '' : '大创科研', section: 'campus' };
         }
-        if (/社团|活动|部会/.test(text)) {
-          return state.categories.find(c => c.name.includes('社团')) || state.categories.find(c => c.section === 'extracurricular');
+        if (/社团|活动|部会|学生会|团委|班会/.test(text)) {
+          const cat = state.categories.find(c => c.name.includes('社团')) || state.categories.find(c => c.section === 'campus');
+          return { category: cat || null, categoryName: cat ? '' : '社团活动', section: 'campus' };
         }
         if (/人工智能|神经网络|机器学习|深度学习|\bai\b/i.test(lower)) {
-          return state.categories.find(c => c.name.includes('人工智能')) || state.categories.find(c => c.section === 'academic');
+          const cat = state.categories.find(c => c.name.includes('人工智能')) || state.categories.find(c => c.section === 'campus');
+          return { category: cat || null, categoryName: cat ? '' : '人工智能', section: 'campus' };
         }
         if (/操作系统|\bos\b|页表|线程|进程/i.test(lower)) {
-          return state.categories.find(c => c.name.includes('操作系统')) || state.categories.find(c => c.section === 'academic');
+          const cat = state.categories.find(c => c.name.includes('操作系统')) || state.categories.find(c => c.section === 'campus');
+          return { category: cat || null, categoryName: cat ? '' : '操作系统', section: 'campus' };
         }
-        if (/概率|数理统计|数学|高数|线代|计量|误差|习题|作业|实验|报告|考试|复习|预习|课|小测|quiz/i.test(text)) {
-          return state.categories.find(c => c.section === 'academic');
+        if (/作业|实验|报告|考试|复习|预习|课程|小测|选课|学分|体测|教务|四六级|校园|学校|导师|老师|课堂|签字|盖章|习题|quiz/i.test(text + ' ' + fullClause)) {
+          const cat = state.categories.find(c => c.name === '校内事务');
+          return { category: cat || null, categoryName: cat ? '' : '校内事务', section: 'campus' };
         }
-        return state.categories.find(c => c.section === 'other') || state.categories[0];
+
+        const otherCat = state.categories.find(c => c.section === 'other') || state.categories[0];
+        return { category: otherCat || null, categoryName: '', section: 'other' };
       }
 
       function cleanTaskTitle(raw) {
@@ -1248,20 +1348,42 @@
       function localParseInput(rawText) {
         const text = rawText.trim();
         const todayStr = getTodayStr();
-        const isCatIntent = /(?:创建|新建|新增|加一个).*(?:类别|分类|大类|课程)|(?:课内|课外|其他).*(?:新建|创建|添加).*(?:类别|分类|课)/.test(text) && !/(?:作业|报告|提交|完成|考试|复习|PPT|投递|买|取|交)/.test(text);
+        const isSectionIntent = /(?:创建|新建|新增|添加|加一个).*(?:主栏目|栏目|大板块|板块)/.test(text) && !/(?:作业|报告|提交|完成|考试|复习|PPT|投递|买|取|交)/.test(text);
+        if (isSectionIntent) {
+          let label = '';
+          const quoted = text.match(/[「“"']([^「」“”"']{1,12})[」”"']/);
+          if (quoted) {
+            label = quoted[1];
+          } else {
+            const cleaned = text
+              .replace(/帮我|请|创建|新建|添加|加一个|建立|新增|一个|新的|叫|名为|主栏目|栏目|大板块|板块|吧|的/g, ' ')
+              .trim()
+              .split(/\s+/)
+              .filter(Boolean);
+            label = cleaned[0] || '新栏目';
+          }
+          return { action: 'create_section', name: label.slice(0, 12) };
+        }
+
+        const isCatIntent = /(?:创建|新建|新增|加一个).*(?:类别|分类|大类|课程)|(?:校内|课内|课外|其他).*(?:新建|创建|添加).*(?:类别|分类|课)/.test(text) && !/(?:作业|报告|提交|完成|考试|复习|PPT|投递|买|取|交)/.test(text);
 
         if (isCatIntent) {
-          let section = 'academic';
-          if (/课外|社团|竞赛|实习|科研/.test(text)) section = 'extracurricular';
-          else if (/其他|生活|个人/.test(text)) section = 'other';
+          let section = 'campus';
+          const customSec = (state.sections || DEFAULT_SECTIONS).find(s => s.id !== 'campus' && text.includes(s.label));
+          if (customSec) section = customSec.id;
+          else if (/其他|生活|个人|校外|实习/.test(text)) section = 'other';
 
           let name = '';
           const quoted = text.match(/[「“"']([^「」“”"']{1,14})[」”"']/);
           if (quoted) {
             name = quoted[1];
           } else {
-            const cleaned = text
-              .replace(/帮我|请|在|课内|课外|其他|板块|下面|里|中|创建|新建|添加|加一个|建立|新增|一个|新的|类别|分类|大类|课程|吧|的/g, ' ')
+            let stripped = text;
+            for (const s of (state.sections || DEFAULT_SECTIONS)) {
+              if (s.label) stripped = stripped.split(s.label).join(' ');
+            }
+            const cleaned = stripped
+              .replace(/帮我|请|在|校内|课内|课外|其他|板块|栏目|下面|里|中|创建|新建|添加|加一个|建立|新增|一个|新的|类别|分类|大类|课程|吧|的/g, ' ')
               .trim()
               .split(/\s+/)
               .filter(Boolean);
@@ -1306,15 +1428,15 @@
           const subTitles = splitCompoundTitle(cleanedTitle);
 
           for (const subTitle of subTitles) {
-            const matchedCat = matchCategoryForText(subTitle) || matchCategoryForText(clause);
-            const section = matchedCat ? matchedCat.section : 'other';
+            const inferred = inferCategoryForTask(subTitle, clause);
             const diff = diffDaysFromToday(dueDate);
             const priority = diff <= 2 ? 'high' : diff <= 5 ? 'medium' : 'low';
             actions.push({
               action: 'create_task',
               title: subTitle,
-              section,
-              categoryId: matchedCat ? matchedCat.id : '',
+              section: inferred.section,
+              categoryId: inferred.category ? inferred.category.id : '',
+              categoryName: inferred.categoryName || '',
               dueDate,
               dueTime,
               priority,
@@ -1324,13 +1446,15 @@
         }
 
         if (actions.length === 0) {
-          const matchedCat = matchCategoryForText(text);
+          const clean = cleanTaskTitle(text);
+          const inferred = inferCategoryForTask(clean, text);
           const diff = diffDaysFromToday(globalDt.dueDate);
           return {
             action: 'create_task',
-            title: cleanTaskTitle(text),
-            section: matchedCat ? matchedCat.section : 'other',
-            categoryId: matchedCat ? matchedCat.id : '',
+            title: clean,
+            section: inferred.section,
+            categoryId: inferred.category ? inferred.category.id : '',
+            categoryName: inferred.categoryName || '',
             dueDate: globalDt.dueDate,
             dueTime: globalDt.dueTime,
             priority: diff <= 2 ? 'high' : diff <= 5 ? 'medium' : 'low',
@@ -1360,6 +1484,7 @@
         if (apiKey) {
           try {
             const todayStr = getTodayStr();
+            const secListText = (state.sections || DEFAULT_SECTIONS).map(s => `- id:${s.id}, name:${s.label}`).join('\n');
             const catListText = state.categories.map(c => `- id:${c.id}, name:${c.name}, section:${c.section}`).join('\n');
             const calendarRef = buildUpcomingCalendarRef(todayStr);
             const systemPrompt = `你是精准的任务与DDL解析器。
@@ -1367,16 +1492,22 @@
 未来14天日期对照表（请严格对照，切勿算错星期）：
 ${calendarRef}
 
-已有类别：
+已有主栏目（section 可选 id）：
+${secListText}
+
+已有子类别：
 ${catListText}
 
 核心规则：
-1. 【多任务拆分】如果一句话包含多个独立的事项/科目/作业（例如“周五之前交计量误差和人工智能的作业”、“明天交高数，周五交大物”），必须拆分为多条独立任务，放到 actions 数组中，并为每条任务单独匹配最合适的 categoryId。
-2. 【精准时间】严格根据上方日期对照表计算“本周/这周/下周/周五/明天/X月X日”等日期；“周五之前”的 dueDate 设为对应周五日期；若提到具体时刻（如“晚上8点半”），转为24小时制 HH:MM（如 20:30），否则 dueTime 为空字符串。
-3. 严格返回纯JSON（不要 markdown 代码块），格式如下：
+1. 【主栏目归属】section 必须是上方「已有主栏目」的 id 之一：其中 "campus"（校内）包含交作业、课程、考试、实验、报告、科研、大创、社团、校园事务等一切学校相关的事情；其他自定义栏目按语义匹配；未匹配归入 "other"。
+2. 【多任务拆分】如果一句话包含多个独立的事项/科目/作业（例如“周五之前交计量误差和人工智能的作业”、“明天交高数，周五交大物”），必须拆分为多条独立任务放到 actions 数组中，并为每条任务单独归类。
+3. 【自动新建分类】如果某条任务属于一个具体课程/科目/项目，但上方「已有子类别」中还没有它（例如「计量误差」），请将 categoryId 留空，并填写 "categoryName": "计量误差"（系统会自动在对应 section 下创建该分类并归类）。如果已有对应类别，直接填其 categoryId。
+4. 【精准时间】严格根据上方日期对照表计算“本周/这周/下周/周五/明天/X月X日”等日期；“周五之前”的 dueDate 设为对应周五日期；若提到具体时刻（如“晚上8点半”），转为24小时制 HH:MM（如 20:30），否则 dueTime 为空字符串。
+5. 严格返回纯JSON（不要 markdown 代码块），格式如下：
 {"actions":[
-  {"action":"create_category","name":"类别名","section":"academic|extracurricular|other"},
-  {"action":"create_task","title":"精炼标题","section":"academic|extracurricular|other","categoryId":"匹配到的类别id或空","dueDate":"YYYY-MM-DD","dueTime":"HH:MM或空","priority":"high|medium|low","reminderLeadHours":24}
+  {"action":"create_section","name":"新栏目名"},
+  {"action":"create_category","name":"类别名","section":"栏目id"},
+  {"action":"create_task","title":"精炼标题","section":"栏目id","categoryId":"匹配到的类别id或空","categoryName":"需要自动新建的分类名或空","dueDate":"YYYY-MM-DD","dueTime":"HH:MM或空","priority":"high|medium|low","reminderLeadHours":24}
 ]}`;
 
             let resp;
@@ -1447,32 +1578,79 @@ ${catListText}
 
         const createdTaskIds = [];
         const createdCategoryIds = [];
+        const createdSectionIds = [];
         const createdTasks = [];
         const createdCategories = [];
+        const createdSections = [];
         const baseTs = Date.now();
         const todayStr = getTodayStr();
 
+        const palette = ['#1456f0', '#7c3aed', '#ea5ec1', '#0ea5e9', '#10b981', '#f59e0b'];
+        const ensureSection = (name, idxHint) => {
+          const cleanName = String(name || '').trim().slice(0, 12);
+          if (!cleanName) return null;
+          const existing = state.sections.find(s => s.label === cleanName);
+          if (existing) return existing;
+          const accent = palette[state.sections.length % palette.length];
+          const newSec = {
+            id: `sec-${baseTs}-${idxHint}-${createdSectionIds.length}`,
+            label: cleanName,
+            icon: 'folder',
+            accent,
+            softBg: hexToSoftBg(accent),
+            locked: false
+          };
+          // Insert before "other" if present, else at end
+          const otherIdx = state.sections.findIndex(s => s.id === 'other');
+          if (otherIdx >= 0) state.sections.splice(otherIdx, 0, newSec);
+          else state.sections.push(newSec);
+          createdSectionIds.push(newSec.id);
+          createdSections.push(newSec);
+          return newSec;
+        };
+
+        const ensureCategory = (name, section, idxHint) => {
+          const cleanName = String(name || '').trim().slice(0, 14);
+          if (!cleanName) return null;
+          const existing = state.categories.find(c => c.name === cleanName);
+          if (existing) return existing;
+          const newCat = {
+            id: `cat-${baseTs}-${idxHint}-${createdCategoryIds.length}`,
+            name: cleanName,
+            section: normalizeSection(section),
+            color: palette[state.categories.length % palette.length]
+          };
+          state.categories.push(newCat);
+          createdCategoryIds.push(newCat.id);
+          createdCategories.push(newCat);
+          return newCat;
+        };
+
         items.forEach((item, idx) => {
           if (!item || typeof item !== 'object') return;
+          if (item.action === 'create_section') {
+            const newSec = ensureSection(item.name || '新栏目', idx);
+            if (newSec) {
+              state.activeSection = newSec.id;
+              state.activeCategoryId = null;
+            }
+            return;
+          }
           if (item.action === 'create_category') {
-            const palette = ['#1456f0', '#7c3aed', '#ea5ec1', '#0ea5e9', '#10b981', '#f59e0b'];
-            const newCat = {
-              id: `cat-${baseTs}-${idx}`,
-              name: item.name || '新类别',
-              section: SECTION_META[item.section] ? item.section : 'academic',
-              color: palette[state.categories.length % palette.length]
-            };
-            state.categories.push(newCat);
-            state.activeSection = newCat.section;
-            state.activeCategoryId = newCat.id;
-            createdCategoryIds.push(newCat.id);
-            createdCategories.push(newCat);
+            const newCat = ensureCategory(item.name || '新类别', item.section || 'campus', idx);
+            if (newCat) {
+              state.activeSection = newCat.section;
+              state.activeCategoryId = newCat.id;
+            }
             return;
           }
 
-          const validSection = SECTION_META[item.section] ? item.section : 'other';
+          const validSection = normalizeSection(item.section);
           let cat = state.categories.find(c => c.id === item.categoryId);
-          if (!cat) cat = state.categories.find(c => c.section === validSection) || state.categories[0];
+          if (!cat && item.categoryName) {
+            cat = ensureCategory(item.categoryName, validSection, idx);
+          }
+          if (!cat) cat = state.categories.find(c => c.section === validSection) || null;
 
           const newTask = {
             id: `t-${baseTs}-${idx}`,
@@ -1493,28 +1671,33 @@ ${catListText}
           createdTasks.push(newTask);
         });
 
-        if (createdTaskIds.length === 1 && createdCategoryIds.length === 0) {
+        if (createdTaskIds.length === 1 && createdCategoryIds.length === 0 && createdSectionIds.length === 0) {
           lastUndoAction = { type: 'task', id: createdTaskIds[0] };
-        } else if (createdCategoryIds.length === 1 && createdTaskIds.length === 0) {
+        } else if (createdCategoryIds.length === 1 && createdTaskIds.length === 0 && createdSectionIds.length === 0) {
           lastUndoAction = { type: 'category', id: createdCategoryIds[0] };
         } else {
-          lastUndoAction = { type: 'batch', taskIds: createdTaskIds, categoryIds: createdCategoryIds };
+          lastUndoAction = { type: 'batch', taskIds: createdTaskIds, categoryIds: createdCategoryIds, sectionIds: createdSectionIds };
         }
 
         saveState();
         renderAll();
 
+        const autoCatNote = createdCategories.length > 0 && createdTasks.length > 0
+          ? `（已自动新建分类：${createdCategories.map(c => c.name).join('、')}）`
+          : '';
         if (createdTasks.length > 1) {
           const preview = createdTasks.map(t => `${t.title}（${t.dueDate}${t.dueTime ? ' ' + t.dueTime : ''}）`).join(' / ');
-          showAIFeedback(`已智能拆分为 ${createdTasks.length} 项任务：${preview}`);
+          showAIFeedback(`已智能拆分为 ${createdTasks.length} 项任务${autoCatNote}：${preview}`);
         } else if (createdTasks.length === 1) {
           const t = createdTasks[0];
           const cat = state.categories.find(c => c.id === t.categoryId);
           const catLabel = cat ? ` · ${cat.name}` : '';
-          showAIFeedback(`已归入 ${SECTION_META[t.section].label}${catLabel} · ${t.dueDate}${t.dueTime ? ' ' + t.dueTime : ''}`);
+          showAIFeedback(`已归入 ${getSectionMeta(t.section).label}${catLabel}${autoCatNote} · ${t.dueDate}${t.dueTime ? ' ' + t.dueTime : ''}`);
+        } else if (createdSections.length >= 1) {
+          showAIFeedback(`已新建主栏目：${createdSections[0].label}`);
         } else if (createdCategories.length >= 1) {
           const c = createdCategories[0];
-          showAIFeedback(`已新建类别：${SECTION_META[c.section].label} · ${c.name}`);
+          showAIFeedback(`已新建类别：${getSectionMeta(c.section).label} · ${c.name}`);
         }
       }
 
@@ -1700,24 +1883,28 @@ ${catListText}
         const container = document.getElementById('sidebar-sections');
         container.innerHTML = '';
 
-        ['academic', 'extracurricular', 'other'].forEach(secKey => {
-          const meta = SECTION_META[secKey];
+        (state.sections || DEFAULT_SECTIONS).forEach(meta => {
+          const secKey = meta.id;
           const secCount = state.tasks.filter(t => !t.completed && t.section === secKey).length;
           const isSecActive = state.activeSection === secKey && !state.activeCategoryId;
           const cats = state.categories.filter(c => c.section === secKey);
+          const canDeleteSec = !meta.locked && (state.sections || DEFAULT_SECTIONS).length > 1;
 
           const wrap = document.createElement('div');
           wrap.className = 'space-y-1';
           wrap.innerHTML = `
-            <button type="button" data-section="${secKey}" class="sec-filter-btn w-full px-3 py-1.5 rounded-xl text-left text-xs font-semibold flex items-center justify-between transition-colors ${
-              isSecActive ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-sub hover:bg-slate-500/5 hover:text-main'
-            }">
-              <span class="flex items-center gap-2">
-                <i data-lucide="${meta.icon}" class="w-3.5 h-3.5" style="color:${isSecActive ? 'currentColor' : meta.accent}"></i>
-                <span>${meta.label}</span>
-              </span>
-              <span class="text-[11px] opacity-75">${secCount}</span>
-            </button>
+            <div class="group/sec flex items-center gap-1">
+              <button type="button" data-section="${secKey}" class="sec-filter-btn flex-1 px-3 py-1.5 rounded-xl text-left text-xs font-semibold flex items-center justify-between transition-colors ${
+                isSecActive ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-sub hover:bg-slate-500/5 hover:text-main'
+              }">
+                <span class="flex items-center gap-2 truncate">
+                  <i data-lucide="${meta.icon || 'folder'}" class="w-3.5 h-3.5 shrink-0" style="color:${isSecActive ? 'currentColor' : meta.accent}"></i>
+                  <span class="truncate">${escapeHtml(meta.label)}</span>
+                </span>
+                <span class="text-[11px] opacity-75">${secCount}</span>
+              </button>
+              ${canDeleteSec ? `<button type="button" data-del-sec="${secKey}" title="删除栏目" class="del-sec-btn opacity-0 group-hover/sec:opacity-100 p-1 text-dim hover:text-rose-500 transition-opacity"><i data-lucide="x" class="w-3 h-3"></i></button>` : ''}
+            </div>
             <div class="pl-3 space-y-0.5">
               ${cats.map(c => {
                 const cnt = state.tasks.filter(t => !t.completed && t.categoryId === c.id).length;
@@ -1752,6 +1939,22 @@ ${catListText}
             renderAll();
           });
         });
+        container.querySelectorAll('.del-sec-btn').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const secId = btn.dataset.delSec;
+            state.sections = state.sections.filter(s => s.id !== secId);
+            const fallbackSec = (state.sections.find(s => s.id === 'other') || state.sections[0]).id;
+            state.categories.forEach(c => { if (c.section === secId) c.section = fallbackSec; });
+            state.tasks.forEach(t => { if (t.section === secId) t.section = fallbackSec; });
+            if (state.activeSection === secId) {
+              state.activeSection = 'all';
+              state.activeCategoryId = null;
+            }
+            saveState();
+            renderAll();
+          });
+        });
         container.querySelectorAll('.cat-filter-btn').forEach(btn => {
           btn.addEventListener('click', () => {
             const cat = state.categories.find(c => c.id === btn.dataset.catId);
@@ -1783,7 +1986,7 @@ ${catListText}
           const cat = state.categories.find(c => c.id === state.activeCategoryId);
           if (cat) {
             titleEl.textContent = cat.name;
-            badgeEl.textContent = SECTION_META[cat.section].label;
+            badgeEl.textContent = getSectionMeta(cat.section).label;
             badgeEl.style.color = cat.color;
             badgeEl.style.borderColor = cat.color + '44';
             badgeEl.style.background = cat.color + '14';
@@ -1792,12 +1995,12 @@ ${catListText}
           }
         }
         badgeEl.classList.add('hidden');
-        titleEl.textContent = state.activeSection === 'all' ? '全部' : SECTION_META[state.activeSection].label;
+        titleEl.textContent = state.activeSection === 'all' ? '全部' : getSectionMeta(state.activeSection).label;
       }
 
       function renderTaskCardHtml(t) {
         const cat = state.categories.find(c => c.id === t.categoryId);
-        const secMeta = SECTION_META[t.section] || SECTION_META.other;
+        const secMeta = getSectionMeta(t.section);
         const due = formatFriendlyDue(t.dueDate, t.dueTime);
         const toneClasses = {
           overdue: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
@@ -1951,7 +2154,7 @@ ${catListText}
                 <div class="w-1 h-8 rounded-full shrink-0" style="background:${col};"></div>
                 <div class="flex-1 min-w-0">
                   <div class="text-sm font-medium text-main truncate">${escapeHtml(t.title)}</div>
-                  <div class="text-[11px] text-sub">${cat ? escapeHtml(cat.name) : SECTION_META[t.section].label}</div>
+                  <div class="text-[11px] text-sub">${cat ? escapeHtml(cat.name) : getSectionMeta(t.section).label}</div>
                 </div>
               </div>
             `;
@@ -1969,10 +2172,37 @@ ${catListText}
         document.getElementById('sidebar-backdrop').classList.add('hidden');
       }
 
+      function populateSectionSelect(selectEl, selectedId) {
+        if (!selectEl) return;
+        const list = state.sections || DEFAULT_SECTIONS;
+        selectEl.innerHTML = list.map(s => `<option value="${s.id}" ${s.id === selectedId ? 'selected' : ''}>${escapeHtml(s.label)}</option>`).join('');
+      }
+
       function populateCategorySelect(section, selectedId) {
         const sel = document.getElementById('task-category-select');
         const cats = state.categories.filter(c => c.section === section);
-        sel.innerHTML = cats.map(c => `<option value="${c.id}" ${c.id === selectedId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
+        sel.innerHTML = `<option value="">（直接归属该栏目）</option>` + cats.map(c => `<option value="${c.id}" ${c.id === selectedId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
+      }
+
+      function setCategoryModalMode(mode) {
+        const isSec = mode === 'section';
+        document.getElementById('cat-create-mode').value = isSec ? 'section' : 'category';
+        document.getElementById('modal-cat-title').textContent = isSec ? '新建主栏目' : '新建类别';
+        document.getElementById('cat-name-input').placeholder = isSec ? '栏目名称（如：考研、实习、科研）' : '类别名称（如：人工智能）';
+        document.getElementById('cat-section-wrap').classList.toggle('hidden', isSec);
+        const tabCat = document.getElementById('tab-create-cat');
+        const tabSec = document.getElementById('tab-create-sec');
+        tabCat.className = `flex-1 pill-btn py-1 text-xs font-medium ${!isSec ? 'bg-white dark:bg-slate-800 text-main shadow-xs' : 'text-sub hover:text-main'}`;
+        tabSec.className = `flex-1 pill-btn py-1 text-xs font-medium ${isSec ? 'bg-white dark:bg-slate-800 text-main shadow-xs' : 'text-sub hover:text-main'}`;
+      }
+
+      function openCategoryModal(mode = 'category') {
+        document.getElementById('cat-name-input').value = '';
+        const defaultSec = state.activeSection === 'all' ? 'campus' : normalizeSection(state.activeSection);
+        populateSectionSelect(document.getElementById('cat-section-select'), defaultSec);
+        setCategoryModalMode(mode);
+        document.getElementById('modal-category').classList.remove('hidden');
+        setTimeout(() => document.getElementById('cat-name-input').focus(), 40);
       }
 
       function openTaskModal(editId = null, defaultDate = null) {
@@ -1985,7 +2215,7 @@ ${catListText}
           document.getElementById('modal-task-title').textContent = '编辑事项';
           document.getElementById('task-edit-id').value = t.id;
           document.getElementById('task-title-input').value = t.title;
-          document.getElementById('task-section-select').value = t.section;
+          populateSectionSelect(document.getElementById('task-section-select'), t.section);
           populateCategorySelect(t.section, t.categoryId);
           document.getElementById('task-date-input').value = t.dueDate;
           document.getElementById('task-time-input').value = t.dueTime || '';
@@ -1997,8 +2227,8 @@ ${catListText}
           document.getElementById('modal-task-title').textContent = '新建事项';
           document.getElementById('task-edit-id').value = '';
           document.getElementById('task-title-input').value = '';
-          const sec = state.activeSection === 'all' ? 'academic' : state.activeSection;
-          document.getElementById('task-section-select').value = sec;
+          const sec = state.activeSection === 'all' ? 'campus' : normalizeSection(state.activeSection);
+          populateSectionSelect(document.getElementById('task-section-select'), sec);
           populateCategorySelect(sec, state.activeCategoryId || '');
           document.getElementById('task-date-input').value = defaultDate || addDays(TODAY_STR, 2);
           document.getElementById('task-time-input').value = '';
@@ -2174,6 +2404,11 @@ ${catListText}
               state.categories = state.categories.filter(c => !delCats.has(c.id));
               if (delCats.has(state.activeCategoryId)) state.activeCategoryId = null;
             }
+            if (lastUndoAction.sectionIds?.length) {
+              const delSecs = new Set(lastUndoAction.sectionIds);
+              state.sections = state.sections.filter(s => !delSecs.has(s.id));
+              if (delSecs.has(state.activeSection)) state.activeSection = 'all';
+            }
           }
           lastUndoAction = null;
           document.getElementById('ai-feedback').classList.add('hidden');
@@ -2245,11 +2480,11 @@ ${catListText}
           renderAll();
         });
 
-        // Category modal
-        document.getElementById('btn-open-cat-modal').addEventListener('click', () => {
-          document.getElementById('cat-name-input').value = '';
-          document.getElementById('modal-category').classList.remove('hidden');
-        });
+        // Category & Section modal
+        document.getElementById('btn-open-cat-modal').addEventListener('click', () => openCategoryModal('category'));
+        document.getElementById('btn-open-section-modal').addEventListener('click', () => openCategoryModal('section'));
+        document.getElementById('tab-create-cat').addEventListener('click', () => setCategoryModalMode('category'));
+        document.getElementById('tab-create-sec').addEventListener('click', () => setCategoryModalMode('section'));
         document.getElementById('btn-close-cat-modal').addEventListener('click', () => document.getElementById('modal-category').classList.add('hidden'));
         document.getElementById('btn-cancel-cat').addEventListener('click', () => document.getElementById('modal-category').classList.add('hidden'));
         document.querySelectorAll('.cat-color-opt').forEach(btn => {
@@ -2263,11 +2498,34 @@ ${catListText}
           e.preventDefault();
           const name = document.getElementById('cat-name-input').value.trim();
           if (!name) return;
-          const section = document.getElementById('cat-section-select').value;
-          const newCat = { id: 'cat-' + Date.now(), name, section, color: selectedCatColor };
-          state.categories.push(newCat);
-          state.activeSection = section;
-          state.activeCategoryId = newCat.id;
+          const mode = document.getElementById('cat-create-mode').value;
+          if (mode === 'section') {
+            const existing = state.sections.find(s => s.label === name);
+            if (existing) {
+              state.activeSection = existing.id;
+              state.activeCategoryId = null;
+            } else {
+              const newSec = {
+                id: 'sec-' + Date.now(),
+                label: name.slice(0, 12),
+                icon: 'folder',
+                accent: selectedCatColor,
+                softBg: hexToSoftBg(selectedCatColor),
+                locked: false
+              };
+              const otherIdx = state.sections.findIndex(s => s.id === 'other');
+              if (otherIdx >= 0) state.sections.splice(otherIdx, 0, newSec);
+              else state.sections.push(newSec);
+              state.activeSection = newSec.id;
+              state.activeCategoryId = null;
+            }
+          } else {
+            const section = document.getElementById('cat-section-select').value;
+            const newCat = { id: 'cat-' + Date.now(), name, section, color: selectedCatColor };
+            state.categories.push(newCat);
+            state.activeSection = section;
+            state.activeCategoryId = newCat.id;
+          }
           document.getElementById('modal-category').classList.add('hidden');
           saveState();
           renderAll();
