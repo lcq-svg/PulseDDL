@@ -631,7 +631,7 @@
         const now = new Date();
         return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       }
-      const TODAY_STR = getTodayStr();
+      let displayedDay = getTodayStr();
       const STORAGE_KEY = 'pulseddl_state_v1';
 
       const DEFAULT_SECTIONS = [
@@ -917,7 +917,7 @@
       }
 
       function diffDaysFromToday(dateStr) {
-        const today = parseDate(TODAY_STR);
+        const today = parseDate(getTodayStr());
         const target = parseDate(dateStr);
         return Math.round((target - today) / 86400000);
       }
@@ -1287,7 +1287,7 @@
       }
 
       function cleanTaskTitle(raw) {
-        let title = String(raw || '')
+        let title = String(raw || '').replace(/^我(?=(?:今天|明天|后天|本周|下周|这周|周|星期|礼拜))/, '')
           .replace(/[，,。；;]?\s*提前\s*(\d+|[一二两三四五六七八九十]+)\s*(?:个)?(?:天|小时)(?:开始)?提醒(?:我)?/g, '')
           .replace(/^(?:请|帮我|麻烦)?(?:我要在|提醒我在|提醒我|帮我记一下|帮我记|记一下|记得|我要|需要|得|别忘了)/, '')
           .replace(/^(?:在)?(?:\d{4}\s*[-/.年]\s*\d{1,2}\s*[-/.月]\s*\d{1,2}\s*[日号]?|\d{1,2}\s*月\s*\d{1,2}\s*[日号]?|\d{1,2}\s*[/.]\s*\d{1,2}|下个?月\s*\d{1,2}\s*[日号]|(?:这个?月|本月)\s*\d{1,2}\s*[日号]|(?:下个?月|这个?月|本月|下|这|本)?月底|(?:下下|下|这|本)?(?:周|星期|礼拜)[一二三四五六日天]|(?:下下|下|这|本)?周末|大后天|后天|后晚|明天|明日|明晚|明早|今天|今日|今晚|今早|今儿|\d{1,2}\s*[日号]|(?:\d+|[一二两三四五六七八九十]+)\s*(?:天|个?星期|周|个?礼拜)(?:之?后|内))\s*(?:(?:凌晨|早上|早|上午|中午|下午|傍晚|晚上|晚)?\s*(?:\d{1,2}\s*[:：]\s*\d{2}|(?:\d{1,2}|[零一二两三四五六七八九十]{1,3})\s*[点时]\s*(?:半|一刻|三刻|\d{1,2}\s*分?)?))?\s*(?:之前|以前|前|以内|截止|左右|之前要|前要|要)?/, '')
@@ -1345,9 +1345,8 @@
         return [restore(work)];
       }
 
-      function localParseInput(rawText) {
+      function localParseInput(rawText, todayStr = getTodayStr()) {
         const text = rawText.trim();
-        const todayStr = getTodayStr();
         const isSectionIntent = /(?:创建|新建|新增|添加|加一个).*(?:主栏目|栏目|大板块|板块)/.test(text) && !/(?:作业|报告|提交|完成|考试|复习|PPT|投递|买|取|交)/.test(text);
         if (isSectionIntent) {
           let label = '';
@@ -1480,10 +1479,10 @@
         const model = state.settings.aiModels?.[providerKey] || providerCfg.models[0];
         const endpoint = (state.settings.aiEndpoints?.[providerKey] || providerCfg.endpoint).trim();
 
+        const todayStr = getTodayStr();
         let result = null;
         if (apiKey) {
           try {
-            const todayStr = getTodayStr();
             const secListText = (state.sections || DEFAULT_SECTIONS).map(s => `- id:${s.id}, name:${s.label}`).join('\n');
             const catListText = state.categories.map(c => `- id:${c.id}, name:${c.name}, section:${c.section}`).join('\n');
             const calendarRef = buildUpcomingCalendarRef(todayStr);
@@ -1503,11 +1502,12 @@ ${catListText}
 2. 【多任务拆分】如果一句话包含多个独立的事项/科目/作业（例如“周五之前交计量误差和人工智能的作业”、“明天交高数，周五交大物”），必须拆分为多条独立任务放到 actions 数组中，并为每条任务单独归类。
 3. 【自动新建分类】如果某条任务属于一个具体课程/科目/项目，但上方「已有子类别」中还没有它（例如「计量误差」），请将 categoryId 留空，并填写 "categoryName": "计量误差"（系统会自动在对应 section 下创建该分类并归类）。如果已有对应类别，直接填其 categoryId。
 4. 【精准时间】严格根据上方日期对照表计算“本周/这周/下周/周五/明天/X月X日”等日期；“周五之前”的 dueDate 设为对应周五日期；若提到具体时刻（如“晚上8点半”），转为24小时制 HH:MM（如 20:30），否则 dueTime 为空字符串。
-5. 严格返回纯JSON（不要 markdown 代码块），格式如下：
+5. 每项任务的 sourceText 请逐字复制原文中对应的任务分句，包含其日期和课程名称。
+6. 严格返回纯JSON（不要 markdown 代码块），格式如下：
 {"actions":[
   {"action":"create_section","name":"新栏目名"},
   {"action":"create_category","name":"类别名","section":"栏目id"},
-  {"action":"create_task","title":"精炼标题","section":"栏目id","categoryId":"匹配到的类别id或空","categoryName":"需要自动新建的分类名或空","dueDate":"YYYY-MM-DD","dueTime":"HH:MM或空","priority":"high|medium|low","reminderLeadHours":24}
+  {"action":"create_task","sourceText":"原文分句","title":"精炼标题","section":"栏目id","categoryId":"匹配到的类别id或空","categoryName":"需要自动新建的分类名或空","dueDate":"YYYY-MM-DD","dueTime":"HH:MM或空","priority":"high|medium|low","reminderLeadHours":24}
 ]}`;
 
             let resp;
@@ -1559,10 +1559,10 @@ ${catListText}
 
         if (!result) {
           await new Promise(r => setTimeout(r, 180));
-          result = localParseInput(text);
+          result = localParseInput(text, todayStr);
         }
 
-        applyAIResult(result);
+        applyAIResult(result, text, todayStr);
 
         document.getElementById('ai-input').value = '';
         submitBtn.disabled = false;
@@ -1570,7 +1570,7 @@ ${catListText}
         lucide.createIcons({ nodes: [submitBtn] });
       }
 
-      function applyAIResult(res) {
+      function applyAIResult(res, input, todayStr) {
         const items = Array.isArray(res)
           ? res
           : (res && Array.isArray(res.actions) ? res.actions : (res ? [res] : []));
@@ -1583,7 +1583,7 @@ ${catListText}
         const createdCategories = [];
         const createdSections = [];
         const baseTs = Date.now();
-        const todayStr = getTodayStr();
+        const taskCount = items.filter(i => i && i.action !== 'create_section' && i.action !== 'create_category').length;
 
         const palette = ['#1456f0', '#7c3aed', '#ea5ec1', '#0ea5e9', '#10b981', '#f59e0b'];
         const ensureSection = (name, idxHint) => {
@@ -1612,7 +1612,7 @@ ${catListText}
         const ensureCategory = (name, section, idxHint) => {
           const cleanName = String(name || '').trim().slice(0, 14);
           if (!cleanName) return null;
-          const existing = state.categories.find(c => c.name === cleanName);
+          const existing = state.categories.find(c => c.name === cleanName && c.section === normalizeSection(section));
           if (existing) return existing;
           const newCat = {
             id: `cat-${baseTs}-${idxHint}-${createdCategoryIds.length}`,
@@ -1645,10 +1645,20 @@ ${catListText}
             return;
           }
 
-          const validSection = normalizeSection(item.section);
-          let cat = state.categories.find(c => c.id === item.categoryId);
-          if (!cat && item.categoryName) {
-            cat = ensureCategory(item.categoryName, validSection, idx);
+          const source = taskCount === 1 ? input :
+            (item.sourceText && input.includes(item.sourceText) ? item.sourceText : '');
+          const when = extractDateTimeInfo(source, todayStr);
+          const categoryText = taskCount === 1 ? cleanTaskTitle(input) : item.title;
+          const inferred = inferCategoryForTask(categoryText, source);
+          const useInferred = inferred.section !== 'other' ||
+            (inferred.category && categoryText?.includes(inferred.category.name));
+          const suppliedCat = state.categories.find(c => c.id === item.categoryId);
+          const validSection = useInferred ? inferred.section : normalizeSection(item.section || suppliedCat?.section);
+          let cat = useInferred ? inferred.category : suppliedCat;
+          if (cat?.section !== validSection) cat = null;
+          const categoryName = useInferred ? inferred.categoryName : item.categoryName;
+          if (!cat && categoryName) {
+            cat = ensureCategory(categoryName, validSection, idx);
           }
           if (!cat) cat = state.categories.find(c => c.section === validSection) || null;
 
@@ -1657,8 +1667,9 @@ ${catListText}
             title: item.title || '未命名事项',
             section: cat ? cat.section : validSection,
             categoryId: cat ? cat.id : '',
-            dueDate: /^\d{4}-\d{2}-\d{2}$/.test(item.dueDate) ? item.dueDate : addDays(todayStr, 2),
-            dueTime: item.dueTime || '',
+            dueDate: when.hasExplicitDate ? when.dueDate :
+              (/^\d{4}-\d{2}-\d{2}$/.test(item.dueDate) ? item.dueDate : when.dueDate),
+            dueTime: when.dueTime || item.dueTime || '',
             notes: '',
             completed: false,
             priority: ['high', 'medium', 'low'].includes(item.priority) ? item.priority : 'medium',
@@ -2090,7 +2101,7 @@ ${catListText}
 
         for (let d = 1; d <= daysInMonth; d++) {
           const dateStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-          const isToday = dateStr === TODAY_STR;
+          const isToday = dateStr === getTodayStr();
           const isSelected = dateStr === state.selectedCalendarDate;
           const dayTasks = filtered.filter(t => t.dueDate === dateStr);
 
@@ -2230,7 +2241,7 @@ ${catListText}
           const sec = state.activeSection === 'all' ? 'campus' : normalizeSection(state.activeSection);
           populateSectionSelect(document.getElementById('task-section-select'), sec);
           populateCategorySelect(sec, state.activeCategoryId || '');
-          document.getElementById('task-date-input').value = defaultDate || addDays(TODAY_STR, 2);
+          document.getElementById('task-date-input').value = defaultDate || addDays(getTodayStr(), 2);
           document.getElementById('task-time-input').value = '';
           document.getElementById('task-priority-select').value = 'medium';
           document.getElementById('task-lead-select').value = String(state.settings.defaultLeadHours);
@@ -2594,7 +2605,7 @@ ${catListText}
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `pulseddl-${TODAY_STR}.json`;
+          a.download = `pulseddl-${getTodayStr()}.json`;
           a.click();
           URL.revokeObjectURL(url);
         });
@@ -2656,6 +2667,24 @@ ${catListText}
         }
       }
 
+      function refreshDay() {
+        const today = getTodayStr();
+        if (today === displayedDay) return;
+        const previous = parseDate(displayedDay);
+        if (state.selectedCalendarDate === displayedDay &&
+            state.calendarYear === previous.getFullYear() && state.calendarMonth === previous.getMonth()) {
+          state.selectedCalendarDate = today;
+          state.calendarYear = parseDate(today).getFullYear();
+          state.calendarMonth = parseDate(today).getMonth();
+        }
+        displayedDay = today;
+        saveState();
+        renderAll();
+      }
+
+      window.addEventListener('focus', refreshDay);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDay(); });
+      setInterval(refreshDay, 30000);
       bindEvents();
       renderAll();
       initMouseAnimation();

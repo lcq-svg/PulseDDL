@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Notification, Menu, Tray, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification, Menu, Tray, nativeImage, shell, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -190,42 +190,31 @@ function compareVersions(a, b) {
   return 0;
 }
 
-function fetchJson(url, maxRedirects = 5) {
-  return new Promise((resolve, reject) => {
-    const client = url.startsWith('https') ? https : http;
-    const req = client.get(
-      url,
-      {
-        headers: {
-          'User-Agent': `PulseDDL/${app.getVersion()}`,
-          Accept: 'application/vnd.github+json'
-        }
-      },
-      (res) => {
-        if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && maxRedirects > 0) {
-          res.resume();
-          const nextUrl = new URL(res.headers.location, url).toString();
-          return fetchJson(nextUrl, maxRedirects - 1).then(resolve, reject);
-        }
-        if (res.statusCode < 200 || res.statusCode >= 300) {
-          res.resume();
-          return reject(new Error(`HTTP ${res.statusCode}`));
-        }
-        let body = '';
-        res.setEncoding('utf8');
-        res.on('data', (chunk) => { body += chunk; });
-        res.on('end', () => {
-          try {
-            resolve(JSON.parse(body));
-          } catch (err) {
-            reject(err);
-          }
-        });
-      }
-    );
-    req.setTimeout(15000, () => req.destroy(new Error('Request timeout')));
-    req.on('error', reject);
+async function fetchLatestRelease() {
+  const request = (url, options = {}) => net.fetch(url, {
+    ...options, signal: AbortSignal.timeout(15000)
   });
+  const res = await request(GITHUB_RELEASE_API);
+  if (res.ok) return res.json();
+  if (![403, 429].includes(res.status)) {
+    throw new Error(res.status === 404 ? '未找到公开的正式 Release（HTTP 404）' : `GitHub API HTTP ${res.status}`);
+  }
+
+  // The public release page remains available when the anonymous API quota is exhausted.
+  const repo = 'https://github.com/lcq-svg/PulseDDL';
+  const page = await request(repo + '/releases/latest', { method: 'HEAD' });
+  const match = /^https:\/\/github\.com\/lcq-svg\/PulseDDL\/releases\/tag\/(v\d+\.\d+\.\d+)$/.exec(page.url);
+  if (!page.ok || !match) throw new Error(`GitHub API HTTP ${res.status}，网页未能确认最新正式版（HTTP ${page.status}）`);
+  const tag = match[1];
+  const assets = [];
+  if (compareVersions(tag, app.getVersion()) > 0) {
+    const name = `PulseDDL-${tag.slice(1)}-arm64-mac.zip`;
+    const url = `${repo}/releases/download/${tag}/${name}`;
+    const asset = await request(url, { method: 'HEAD' });
+    if (asset.ok) assets.push({ name, browser_download_url: url });
+    else if (asset.status !== 404) throw new Error(`检查 Release 附件失败（HTTP ${asset.status}）`);
+  }
+  return { tag_name: tag, html_url: page.url, assets };
 }
 
 function downloadFile(url, destPath, onProgress, maxRedirects = 5) {
@@ -305,7 +294,7 @@ async function checkForUpdatesManual(silent = false) {
   }
 
   try {
-    const release = await fetchJson(GITHUB_RELEASE_API);
+    const release = await fetchLatestRelease();
     const tag = release.tag_name || release.name || '';
     const remoteVersion = tag.replace(/^v/i, '');
     const currentVersion = app.getVersion();
@@ -360,7 +349,7 @@ async function checkForUpdatesManual(silent = false) {
     return { ok: true, hasUpdate: true, downloaded: true, version: remoteVersion };
   } catch (err) {
     if (!silent) {
-      sendUpdaterStatus('error', '检查更新失败（请检查网络连接或 GitHub Release 状态）');
+      sendUpdaterStatus('error', `更新失败：${err.message}`);
     }
     return { ok: false, error: err.message };
   } finally {
