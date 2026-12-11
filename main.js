@@ -202,9 +202,10 @@ async function fetchLatestRelease() {
 
   // The public release page remains available when the anonymous API quota is exhausted.
   const repo = 'https://github.com/lcq-svg/PulseDDL';
-  const page = await request(repo + '/releases/latest', { method: 'HEAD' });
-  const match = /^https:\/\/github\.com\/lcq-svg\/PulseDDL\/releases\/tag\/(v\d+\.\d+\.\d+)$/.exec(page.url);
-  if (!page.ok || !match) throw new Error(`GitHub API HTTP ${res.status}，网页未能确认最新正式版（HTTP ${page.status}）`);
+  const page = await request(repo + '/releases/latest');
+  const html = page.ok ? await page.text() : '';
+  const match = /<meta\s+property="og:url"\s+content="(?:https:\/\/github\.com)?\/lcq-svg\/PulseDDL\/releases\/tag\/(v\d+\.\d+\.\d+)"/i.exec(html);
+  if (!match) throw new Error(`GitHub API HTTP ${res.status}，网页未能确认最新正式版（HTTP ${page.status}）`);
   const tag = match[1];
   const assets = [];
   if (compareVersions(tag, app.getVersion()) > 0) {
@@ -214,7 +215,7 @@ async function fetchLatestRelease() {
     if (asset.ok) assets.push({ name, browser_download_url: url });
     else if (asset.status !== 404) throw new Error(`检查 Release 附件失败（HTTP ${asset.status}）`);
   }
-  return { tag_name: tag, html_url: page.url, assets };
+  return { tag_name: tag, html_url: `${repo}/releases/tag/${tag}`, assets };
 }
 
 function downloadFile(url, destPath, onProgress, maxRedirects = 5) {
